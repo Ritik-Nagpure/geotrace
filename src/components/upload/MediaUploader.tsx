@@ -25,6 +25,7 @@ import {
   uploadFileDirectToSupabase,
   uploadFileWithSignedUrl,
 } from "@/lib/storage";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { createMediaPinAction } from "@/actions/media";
 import type { LocationWithMediaDTO } from "@/types/geoorbit";
 
@@ -188,27 +189,58 @@ export function MediaUploader({
           mimeType: selectedFile.type,
           fileSize: selectedFile.size,
         }),
-      });
+      }).catch(() => null);
 
-      if (signedRes.ok) {
+      if (signedRes?.ok) {
         const signedData = (await signedRes.json()) as {
           path: string;
           token: string;
         };
         setUploadStep("Uploading media to Supabase Storage...");
-        uploadedUrl = await uploadFileWithSignedUrl({
-          file: selectedFile,
-          objectPath: signedData.path,
-          token: signedData.token,
-        });
-      } else {
-        // Fallback to direct authenticated client SDK upload if signed URL service key isn't configured
+        try {
+          uploadedUrl = await uploadFileWithSignedUrl({
+            file: selectedFile,
+            objectPath: signedData.path,
+            token: signedData.token,
+          });
+        } catch {
+          uploadedUrl = "";
+        }
+      }
+
+      if (!uploadedUrl && isSupabaseConfigured()) {
         setUploadStep("Uploading media via Supabase SDK...");
-        uploadedUrl = await uploadFileDirectToSupabase({
-          file: selectedFile,
-          userId,
-          mediaType,
+        try {
+          uploadedUrl = await uploadFileDirectToSupabase({
+            file: selectedFile,
+            userId,
+            mediaType,
+          });
+        } catch {
+          uploadedUrl = "";
+        }
+      }
+
+      if (!uploadedUrl) {
+        setUploadStep("Storing media securely in WanderVault...");
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+
+        const fallbackRes = await fetch("/api/media/upload", {
+          method: "POST",
+          body: formData,
         });
+        const fallbackJson = (await fallbackRes.json()) as {
+          url?: string;
+          error?: string;
+        };
+
+        if (!fallbackRes.ok || !fallbackJson.url) {
+          throw new Error(
+            fallbackJson.error || "Failed to store media file."
+          );
+        }
+        uploadedUrl = fallbackJson.url;
       }
 
       setUploadStep("Pinning coordinate to WanderVault...");

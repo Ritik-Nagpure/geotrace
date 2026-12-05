@@ -47,9 +47,10 @@ export function GeoOrbitShell({
   }, [dispatch, initialLocations]);
 
   const handleSignOut = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     if (isSupabaseConfigured()) {
       const supabase = createSupabaseBrowserClient();
-      await supabase.auth.signOut();
+      await supabase.auth.signOut().catch(() => {});
     }
     dispatch(setAuthUser(null));
     dispatch(backToOrbit());
@@ -67,12 +68,17 @@ export function GeoOrbitShell({
     <main className="relative min-h-screen w-full overflow-x-hidden bg-[#020612] text-slate-100 lg:h-screen lg:overflow-hidden">
       <StarfieldBackdrop />
 
-      {/* Desktop-First 3-Zone Responsive Layout */}
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-[1680px] flex-col gap-4 p-4 lg:grid lg:h-screen lg:grid-cols-[310px_minmax(0,1fr)_370px] lg:gap-5 lg:p-5 xl:grid-cols-[330px_minmax(0,1fr)_400px]">
+      {/* Full-Screen Earth Backdrop (grows to fill entire screen when zoomed; panels float over it) */}
+      <div className="fixed inset-0 z-10">
+        <EarthCanvas />
+      </div>
+
+      {/* Floating Glass UI Overlay (pointer-events-none so center drag/wheel passes straight to Earth) */}
+      <div className="pointer-events-none relative z-20 mx-auto flex min-h-screen max-w-[1680px] flex-col gap-4 p-4 lg:grid lg:h-screen lg:grid-cols-[310px_minmax(0,1fr)_370px] lg:gap-5 lg:p-5 xl:grid-cols-[330px_minmax(0,1fr)_400px]">
         {/* Mobile/Tablet Top Bar (hidden on desktop) */}
-        <header className="flex items-center justify-between lg:hidden">
+        <header className="pointer-events-auto flex items-center justify-between lg:hidden">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-400/35 bg-cyan-500/15 text-cyan-300">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-400/35 bg-cyan-500/15 text-cyan-300 backdrop-blur-md">
               <Globe2 className="h-5 w-5" />
             </div>
             <div>
@@ -84,7 +90,7 @@ export function GeoOrbitShell({
           </div>
 
           {authState.user ? (
-            <div className="flex items-center gap-2 rounded-full border border-cyan-300/25 bg-slate-950/75 px-3 py-1.5">
+            <div className="flex items-center gap-2 rounded-full border border-cyan-300/25 bg-slate-950/75 px-3 py-1.5 backdrop-blur-md">
               <span className="max-w-[100px] truncate text-xs font-medium text-cyan-100">
                 {authState.user.username}
               </span>
@@ -107,14 +113,14 @@ export function GeoOrbitShell({
           ) : (
             <Link
               href="/login"
-              className="rounded-full border border-cyan-300/30 bg-cyan-500/15 px-3.5 py-1.5 text-xs font-semibold text-cyan-100"
+              className="rounded-full border border-cyan-300/30 bg-cyan-500/15 px-3.5 py-1.5 text-xs font-semibold text-cyan-100 backdrop-blur-md"
             >
               Sign In
             </Link>
           )}
         </header>
 
-        {/* LEFT ZONE: Virtualized Location List (when logged in) OR Info Card (both desktop & mobile/tablet) */}
+        {/* LEFT FLOATING PANEL: Virtualized Location List (logged in) OR Info Card (logged out) */}
         <aside className="order-2 flex flex-col lg:order-1 lg:h-full lg:min-h-0">
           <AnimatePresence mode="wait">
             {isAuthenticated ? (
@@ -124,7 +130,7 @@ export function GeoOrbitShell({
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -18 }}
                 transition={{ duration: 0.28, ease: "easeOut" }}
-                className="h-full w-full"
+                className="pointer-events-auto h-full w-full"
               >
                 <LocationSidebar />
               </motion.div>
@@ -135,6 +141,7 @@ export function GeoOrbitShell({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.26, ease: "easeOut" }}
+                className="pointer-events-auto"
               >
                 <GlassPanel glow className="flex flex-col justify-between p-5">
                   <div>
@@ -192,10 +199,8 @@ export function GeoOrbitShell({
           </AnimatePresence>
         </aside>
 
-        {/* CENTER ZONE: Big SVG Earth Canvas (>=50% page height on all viewports) */}
-        <section className="relative order-1 flex h-[54vh] min-h-[360px] w-full items-center justify-center lg:order-2 lg:h-full">
-          <EarthCanvas />
-
+        {/* CENTER OPEN SPACE: Transparent on desktop so full-screen Earth receives drag & wheel directly */}
+        <section className="relative order-1 h-[54vh] min-h-[360px] w-full lg:order-2 lg:h-full">
           {isAuthenticated ? (
             <button
               type="button"
@@ -205,7 +210,7 @@ export function GeoOrbitShell({
                   ? "Return to Earth Orbit"
                   : "WanderVault Telemetry Active"
               }
-              className="absolute bottom-3 left-3 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-indigo-400/35 bg-indigo-500/20 text-cyan-200 shadow-[0_0_20px_rgba(99,102,241,0.35)] backdrop-blur-md transition hover:scale-105 hover:border-cyan-300/60 hover:bg-cyan-500/25"
+              className="pointer-events-auto absolute bottom-3 left-3 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-indigo-400/35 bg-indigo-500/20 text-cyan-200 shadow-[0_0_20px_rgba(99,102,241,0.35)] backdrop-blur-md transition hover:scale-105 hover:border-cyan-300/60 hover:bg-cyan-500/25"
             >
               {cameraState.isZoomed ? (
                 <Compass className="h-5 w-5" />
@@ -216,7 +221,7 @@ export function GeoOrbitShell({
           ) : null}
         </section>
 
-        {/* RIGHT ZONE: Desktop-only inline Sign In/Up div when logged out; PhotoStacks/Carousel when logged in */}
+        {/* RIGHT FLOATING PANEL: Desktop-only Sign In/Up div when logged out; PhotoStacks/Carousel when logged in */}
         <section
           className={[
             "order-3 flex-col justify-center lg:h-full lg:min-h-0",
@@ -224,7 +229,7 @@ export function GeoOrbitShell({
           ].join(" ")}
         >
           {authState.user ? (
-            <div className="mb-3 hidden items-center justify-end lg:flex">
+            <div className="pointer-events-auto mb-3 hidden items-center justify-end lg:flex">
               <div className="flex items-center gap-2 rounded-full border border-cyan-300/25 bg-slate-950/75 px-3.5 py-1.5 backdrop-blur-md">
                 <span className="text-xs font-medium text-cyan-100">
                   {authState.user.username}
@@ -257,16 +262,20 @@ export function GeoOrbitShell({
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 18 }}
                   transition={{ duration: 0.28, ease: "easeOut" }}
-                  className="w-full"
+                  className="pointer-events-auto w-full"
                 >
                   <Suspense fallback={null}>
                     <AuthFormPanel embedded />
                   </Suspense>
                 </motion.div>
               ) : showCarousel ? (
-                <LocationCarousel key={`carousel-${selectedLocationId}`} />
+                <div className="pointer-events-auto w-full">
+                  <LocationCarousel key={`carousel-${selectedLocationId}`} />
+                </div>
               ) : !cameraState.isZoomed ? (
-                <PhotoStacks key="idle-stacks" clusters={featuredClusters} />
+                <div className="pointer-events-auto">
+                  <PhotoStacks key="idle-stacks" clusters={featuredClusters} />
+                </div>
               ) : null}
             </AnimatePresence>
           </div>

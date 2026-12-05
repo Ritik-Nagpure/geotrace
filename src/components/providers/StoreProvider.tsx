@@ -37,9 +37,11 @@ export function StoreProvider({
     const supabase = createSupabaseBrowserClient();
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (!session?.user) {
-        store.dispatch(setAuthUser(null));
+        if (event === "SIGNED_OUT") {
+          store.dispatch(setAuthUser(null));
+        }
         return;
       }
 

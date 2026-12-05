@@ -12,6 +12,9 @@ import {
   isSupabaseConfigured,
 } from "@/lib/supabase/client";
 import { loginSchema, signupSchema } from "@/lib/validations/media";
+import { useAppDispatch } from "@/store/hooks";
+import { setAuthUser } from "@/store/globeSlice";
+import type { AuthUserSummary } from "@/types/geoorbit";
 
 interface AuthFormPanelProps {
   initialMode?: "login" | "signup";
@@ -25,6 +28,7 @@ export function AuthFormPanel({
   redirectTo,
 }: AuthFormPanelProps) {
   const router = useRouter();
+  const dispatch = useAppDispatch();
   const searchParams = useSearchParams();
   const nextPath = redirectTo ?? searchParams.get("next") ?? "/";
   const urlError =
@@ -57,56 +61,41 @@ export function AuthFormPanel({
       return;
     }
 
-    if (!isSupabaseConfigured()) {
-      setError(
-        "Supabase env vars missing. Set NEXT_PUBLIC_SUPABASE_URL & NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local."
-      );
-      return;
-    }
-
     setIsLoading(true);
     try {
-      const supabase = createSupabaseBrowserClient();
-
-      if (isSignup) {
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email,
+      const res = await fetch("/api/auth/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode,
+          email: email.trim(),
           password,
-          options: {
-            data: { username },
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
-              nextPath
-            )}`,
-          },
-        });
+          username: isSignup ? username.trim() : undefined,
+        }),
+      });
 
-        if (signUpError) {
-          setError(signUpError.message);
-          return;
-        }
+      const payload = (await res.json()) as {
+        user?: AuthUserSummary;
+        error?: string;
+      };
 
-        if (!data.session) {
-          setNotice(
-            "Check your inbox to confirm your email address, then return to orbit."
-          );
-          return;
-        }
-      } else {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-
-        if (signInError) {
-          setError(signInError.message);
-          return;
-        }
+      if (!res.ok || !payload.user) {
+        setError(payload.error || "Authentication failed. Please try again.");
+        return;
       }
+
+      dispatch(setAuthUser(payload.user));
 
       if (!embedded) {
         router.push(nextPath);
       }
       router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Network error while signing in. Please try again."
+      );
     } finally {
       setIsLoading(false);
     }

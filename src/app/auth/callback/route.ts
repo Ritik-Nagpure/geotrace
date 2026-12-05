@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { ensureDatabaseSchema } from "@/db/ensure-schema";
 import { upsertUserProfile } from "@/db/queries/users";
+import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 function resolvePublicOrigin(request: Request): string {
@@ -50,6 +52,7 @@ export async function GET(request: Request) {
           (data.user.user_metadata?.name as string | undefined) ||
           resolvedEmail.split("@")[0];
 
+        await ensureDatabaseSchema().catch(() => {});
         await upsertUserProfile({
           id: data.user.id,
           email: resolvedEmail,
@@ -60,7 +63,22 @@ export async function GET(request: Request) {
           console.error("Profile sync failed during OAuth callback:", err);
         });
 
-        return NextResponse.redirect(`${publicOrigin}${next}`);
+        const response = NextResponse.redirect(`${publicOrigin}${next}`);
+        const token = signSessionToken({
+          id: data.user.id,
+          email: resolvedEmail,
+          username: resolvedUsername,
+          avatarUrl:
+            (data.user.user_metadata?.avatar_url as string | undefined) ?? null,
+        });
+        response.cookies.set(SESSION_COOKIE_NAME, token, {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.NODE_ENV === "production",
+          path: "/",
+          maxAge: 60 * 60 * 24 * 14,
+        });
+        return response;
       }
 
       if (error) {

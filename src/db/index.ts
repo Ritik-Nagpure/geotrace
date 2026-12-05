@@ -6,7 +6,7 @@ type DatabaseInstance = NeonHttpDatabase<typeof schema>;
 
 let cachedDb: DatabaseInstance | null = null;
 
-function getDatabaseUrl(): string | undefined {
+export function getDatabaseUrl(): string | undefined {
   return process.env.DATABASE_URL || process.env.NEON_DB;
 }
 

@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { getLocationByIdWithMedia } from "@/db/queries/locations";
-import { isSupabaseConfigured } from "@/lib/supabase/client";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getServerSessionUser } from "@/lib/auth";
 import { MediaUploader } from "@/components/upload/MediaUploader";
 
 export const dynamic = "force-dynamic";
@@ -11,15 +10,7 @@ interface UploadPageProps {
 }
 
 export default async function UploadPage({ searchParams }: UploadPageProps) {
-  if (!isSupabaseConfigured()) {
-    redirect("/login?next=/upload");
-  }
-
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const user = await getServerSessionUser();
   if (!user) {
     redirect("/login?next=/upload");
   }

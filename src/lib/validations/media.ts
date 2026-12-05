@@ -33,11 +33,22 @@ export const locationInputSchema = z.object({
     .max(180, "Longitude must be between -180 and 180"),
 });
 
+const mediaUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) =>
+      val.startsWith("/api/media/") ||
+      val.startsWith("https://") ||
+      val.startsWith("http://"),
+    "Valid media URL is required"
+  );
+
 export const createMediaPinSchema = locationInputSchema.extend({
   locationId: z.string().uuid().optional().nullable(),
   type: z.enum(MEDIA_TYPES),
-  url: z.string().url("Valid media URL is required"),
-  thumbnailUrl: z.string().url().optional().nullable(),
+  url: mediaUrlSchema,
+  thumbnailUrl: mediaUrlSchema.optional().nullable(),
   caption: z
     .string()
     .trim()

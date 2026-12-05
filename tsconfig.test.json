@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "noEmit": false,
+    "outDir": ".test-dist",
+    "rootDir": ".",
+    "isolatedModules": false
+  },
+  "include": [
+    "tests/**/*.ts",
+    "src/lib/earth-projection.ts",
+    "src/lib/location-groups.ts",
+    "src/lib/storage.ts",
+    "src/lib/geography.ts",
+    "src/lib/validations/**/*.ts",
+    "src/store/**/*.ts",
+    "src/types/**/*.ts"
+  ]
+}

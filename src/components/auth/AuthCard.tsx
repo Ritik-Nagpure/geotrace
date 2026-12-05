@@ -1,0 +1,326 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowLeft, Globe2, Loader2, Lock, Mail, User } from "lucide-react";
+import { GlassPanel } from "@/components/ui/GlassPanel";
+import { StarfieldBackdrop } from "@/components/ui/StarfieldBackdrop";
+import {
+  createSupabaseBrowserClient,
+  isSupabaseConfigured,
+} from "@/lib/supabase/client";
+import { loginSchema, signupSchema } from "@/lib/validations/media";
+
+interface AuthFormPanelProps {
+  initialMode?: "login" | "signup";
+  embedded?: boolean;
+  redirectTo?: string;
+}
+
+export function AuthFormPanel({
+  initialMode = "login",
+  embedded = false,
+  redirectTo,
+}: AuthFormPanelProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = redirectTo ?? searchParams.get("next") ?? "/";
+
+  const [mode, setMode] = useState<"login" | "signup">(initialMode);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [username, setUsername] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const isSignup = mode === "signup";
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+
+    const validation = isSignup
+      ? signupSchema.safeParse({ email, password, username })
+      : loginSchema.safeParse({ email, password });
+
+    if (!validation.success) {
+      setError(validation.error.issues[0]?.message ?? "Invalid form input.");
+      return;
+    }
+
+    if (!isSupabaseConfigured()) {
+      setError(
+        "Supabase env vars missing. Set NEXT_PUBLIC_SUPABASE_URL & NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local."
+      );
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const supabase = createSupabaseBrowserClient();
+
+      if (isSignup) {
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { username },
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+              nextPath
+            )}`,
+          },
+        });
+
+        if (signUpError) {
+          setError(signUpError.message);
+          return;
+        }
+
+        if (!data.session) {
+          setNotice(
+            "Check your inbox to confirm your email address, then return to orbit."
+          );
+          return;
+        }
+      } else {
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+
+        if (signInError) {
+          setError(signInError.message);
+          return;
+        }
+      }
+
+      if (!embedded) {
+        router.push(nextPath);
+      }
+      router.refresh();
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleOAuth = async (provider: "google" | "github") => {
+    setError(null);
+    if (!isSupabaseConfigured()) {
+      setError("Supabase environment variables are not configured yet.");
+      return;
+    }
+
+    const supabase = createSupabaseBrowserClient();
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+          nextPath
+        )}`,
+      },
+    });
+
+    if (oauthError) {
+      setError(oauthError.message);
+    }
+  };
+
+  return (
+    <GlassPanel glow className="w-full p-6 sm:p-7">
+      <div className="mb-5 text-center">
+        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-400/35 bg-cyan-500/15 text-cyan-300 shadow-[0_0_24px_rgba(56,189,248,0.28)]">
+          <Globe2 className="h-5 w-5" />
+        </div>
+        <h2 className="text-lg font-bold tracking-tight text-white">
+          {isSignup ? "Create Explorer Account" : "Sign In to WanderVault"}
+        </h2>
+        <p className="mt-1 text-xs text-slate-400">
+          {isSignup
+            ? "Join to unlock pinned locations and upload photos & videos."
+            : "Sign in to view your location list and pin travel memories."}
+        </p>
+      </div>
+
+      {/* Mode Switcher */}
+      <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-slate-900/70 p-1 text-xs">
+        <button
+          type="button"
+          onClick={() => {
+            setMode("login");
+            setError(null);
+            setNotice(null);
+          }}
+          className={[
+            "rounded-lg py-1.5 font-semibold transition",
+            !isSignup
+              ? "bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/40"
+              : "text-slate-400 hover:text-slate-200",
+          ].join(" ")}
+        >
+          Sign In
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMode("signup");
+            setError(null);
+            setNotice(null);
+          }}
+          className={[
+            "rounded-lg py-1.5 font-semibold transition",
+            isSignup
+              ? "bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/40"
+              : "text-slate-400 hover:text-slate-200",
+          ].join(" ")}
+        >
+          Sign Up
+        </button>
+      </div>
+
+      {/* OAuth Providers */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={() => handleOAuth("google")}
+          className="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-cyan-300/40 hover:bg-white/10"
+        >
+          Google
+        </button>
+        <button
+          type="button"
+          onClick={() => handleOAuth("github")}
+          className="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-cyan-300/40 hover:bg-white/10"
+        >
+          GitHub
+        </button>
+      </div>
+
+      <div className="my-4 flex items-center gap-3">
+        <div className="h-px flex-1 bg-white/10" />
+        <span className="text-[10px] tracking-wider text-slate-400 uppercase">
+          or with email
+        </span>
+        <div className="h-px flex-1 bg-white/10" />
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-3.5">
+        <AnimatePresence initial={false}>
+          {isSignup ? (
+            <motion.div
+              key="username-field"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.22 }}
+              className="overflow-hidden"
+            >
+              <label className="mb-1 block text-xs font-medium text-slate-300">
+                Explorer Name
+              </label>
+              <div className="relative">
+                <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="nova_traveler"
+                  required
+                  className="w-full rounded-xl border border-white/15 bg-slate-900/70 py-2 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-cyan-400/60 focus:outline-none"
+                />
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-300">
+            Email Address
+          </label>
+          <div className="relative">
+            <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="astronaut@wandervault.space"
+              required
+              className="w-full rounded-xl border border-white/15 bg-slate-900/70 py-2 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-cyan-400/60 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-300">
+            Password
+          </label>
+          <div className="relative">
+            <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              required
+              className="w-full rounded-xl border border-white/15 bg-slate-900/70 py-2 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-cyan-400/60 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {error ? (
+          <div className="rounded-xl border border-rose-400/35 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+            {error}
+          </div>
+        ) : null}
+
+        {notice ? (
+          <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-2 text-xs text-emerald-200">
+            {notice}
+          </div>
+        ) : null}
+
+        <button
+          type="submit"
+          disabled={isLoading}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-cyan-300/40 bg-gradient-to-r from-cyan-500/30 to-indigo-500/30 py-2.5 text-sm font-semibold text-white transition hover:border-cyan-300/70 hover:from-cyan-500/45 hover:to-indigo-500/45 disabled:opacity-60"
+        >
+          {isLoading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Authenticating...</span>
+            </>
+          ) : (
+            <span>{isSignup ? "Create Account" : "Sign In"}</span>
+          )}
+        </button>
+      </form>
+    </GlassPanel>
+  );
+}
+
+interface AuthCardProps {
+  mode: "login" | "signup";
+}
+
+export function AuthCard({ mode }: AuthCardProps) {
+  return (
+    <main className="relative flex min-h-screen items-center justify-center px-4 py-12 text-slate-100">
+      <StarfieldBackdrop />
+
+      <Link
+        href="/"
+        className="fixed left-5 top-5 z-20 inline-flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/65 px-4 py-2 text-xs font-semibold text-slate-200 backdrop-blur-md transition hover:border-cyan-300/40 hover:text-white"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        <span>Back to Earth</span>
+      </Link>
+
+      <div className="relative z-10 w-full max-w-md">
+        <AuthFormPanel initialMode={mode} />
+      </div>
+    </main>
+  );
+}

@@ -1,212 +1,152 @@
-# WanderVault - Travel App
+# WanderVault — Global 3D Travel Media Archive
 
-**Your Digital Travel Companion**
-
----
-
-## 📖 About
-
-WanderVault is a comprehensive travel application designed to help travelers plan trips, discover destinations, and preserve memories. It combines intelligent trip planning with a location-based memory vault where users can store and share travel photos from around the world.
+An interactive, space-themed global travel media archive built with **Next.js (App Router)** and **TypeScript**. Authenticated explorers pin high-resolution photos and videos to real-world coordinates on an interactive 3D rotating Earth.
 
 ---
 
-## 🎯 Purpose
+## ✨ Features
 
-- Simplify travel planning with intelligent trip organizers
-- Help travelers discover destinations and guides
-- Create a global visual archive of travel experiences
-- Enable users to store and share location-based memories
-- Connect travelers through shared experiences and recommendations
-
----
-
-## ✨ Key Features
-
-**Trip Planner**
-- Create and organize multi-day itineraries
-- Add destinations, activities, and accommodations
-- Budget tracking and expense management
-- Collaborative trip planning with friends
-- Weather forecasting and alerts
-- Packing list generator
-
-**Location-Based Image Store**
-- Upload and store photos by geographical location
-- Interactive global map view of all stored memories
-- Geotagging and location verification
-- Private and public memory collections
-- Search and filter by location, date, or tags
-
-**Global Discovery**
-- Explore photos from other travelers worldwide
-- Discover trending destinations
-- User-generated travel guides and recommendations
-- Popular spots and hidden gems
-- Community ratings and reviews
-
-**Travel Guides**
-- Curated destination guides
-- Local tips and insider recommendations
-- Cultural insights and etiquette guides
-- Best times to visit
-- Transportation and accommodation advice
+- **Interactive 3D Earth Canvas (`/`)**
+  - Deep-space starfield backdrop with an expanding SVG 3D Earth (`EarthCanvas`) and glowing geolocation pins.
+  - Smooth `pointOfView` camera fly-to transitions when selecting pins or sidebar destinations, plus a **Back to Orbit** reset control.
+- **Location Explorer Sidebar**
+  - Translucent dark glassmorphism panel with a toggle to group locations **By Geography** (`Mountain`, `Beach`, `Cave`, `Forest`, `Desert`, `Urban`) or **By Country**.
+  - Empty-state placeholders and quick-add prompts when no media pins have been created yet.
+- **Fanned Polaroid Stacks & Split Media Carousel**
+  - Idle state displays up to 3 fanned Polaroid photo clusters to the right of the Earth (with placeholder stacks and **Add Photo** CTAs when the archive is empty), animated with Framer Motion (`framer-motion`).
+  - Zoomed-in state transitions into a dedicated **Location Media Viewer** with separate **Photos** and **Videos** carousel tabs.
+- **Authentication (`/login`, `/signup`, `/auth/callback`)**
+  - Space-glass authentication cards powered by **Supabase Auth** (Email/Password + Google & GitHub OAuth) with automatic user profile sync to PostgreSQL.
+  - Public globe exploration with protected `/upload` routes via Next.js middleware and server-side session checks.
+- **Media Upload & Geolocation Pinning (`/upload`)**
+  - Drag-and-drop uploader for images (`JPG`, `PNG`, `WebP`) and videos (`MP4`, `WebM`) uploaded directly to **Supabase Storage** via signed URLs (`/api/storage/signed-upload`) or client SDK fallback.
+  - Automatic client-side **EXIF GPS metadata** extraction (`exifr`) to pre-fill coordinates.
+  - Interactive OpenStreetMap **Nominatim** geocoding search and clickable coordinate grid picker (`LocationPicker`).
 
 ---
 
-## 🛠️ Technology Stack
+## 🛠️ Tech Stack
 
-**Frontend**
-- React for UI development
-- Tailwind CSS for styling
-- TypeScript for type safety
-- Jotai for state management
-- TanStack Query for data management
-- React Hook Form with Zod validation
-- Leaflet/Mapbox for interactive maps
-- React Helmet for SEO
-
-**Backend**
-- Node.js with Express
-- MongoDB for data storage
-- Socket.IO for real-time features
-- JWT for authentication
-- Cloudinary/AWS S3 for image storage
-- Redis for caching
+- **Framework**: Next.js 16 (App Router), React 19, TypeScript (Strict mode)
+- **Styling & Animation**: Tailwind CSS v4, Framer Motion, Lucide React
+- **3D Globe**: Interactive SVG Orthographic 3D Earth (`src/lib/earth-projection.ts`, `src/components/globe/EarthCanvas.tsx`)
+- **State Management**: Redux Toolkit (`@reduxjs/toolkit`, `react-redux`)
+- **Database & ORM**: PostgreSQL on **Neon** via **Drizzle ORM** (`drizzle-orm`, `@neondatabase/serverless`)
+- **Storage & Auth**: **Supabase** (`@supabase/supabase-js`, `@supabase/ssr`)
+- **Validation & Metadata**: `zod`, `exifr`
+- **Deployment Target**: Vercel
 
 ---
 
-## 🗺️ Core Modules
+## 📁 Project Structure
 
-**Trip Planning Module**
-- Itinerary builder with drag-and-drop functionality
-- Daily schedule management
-- Activity suggestions based on interests
-- Cost estimation and budget tools
-
-**Memory Vault Module**
-- Image upload with location metadata
-- Interactive map visualization
-- Album creation and organization
-- Public/private visibility controls
-
-**Social Discovery Module**
-- Global image feed
-- User profiles and collections
-- Following and connecting
-- Recommendations engine
-
-**Guide Module**
-- Destination information database
-- User-generated content
-- Categorized travel tips
-- Seasonal recommendations
-
----
-
-## 🌟 Unique Features
-
-- **Smart Itinerary Builder** - AI-assisted trip planning based on preferences
-- **Memory Map** - Visualize your travels on an interactive globe
-- **Photo Journal** - Create travel stories with images and captions
-- **Offline Access** - Download guides and maps for offline use
-- **Weather Integration** - Real-time weather updates for destinations
-- **Currency Converter** - Live exchange rates for budget planning
-- **Local Insights** - Tips and recommendations from local guides
-
----
-
-## 🎨 Design Philosophy
-
-Clean, inspiring, and intuitive design that makes travel planning enjoyable. Focus on visual storytelling through images and maps, with seamless navigation and delightful user experience.
-
----
-
-## 📱 Target Audience
-
-- Frequent travelers
-- Adventure seekers
-- Digital nomads
-- Families planning vacations
-- Solo travelers
-- Travel bloggers and content creators
-- Anyone who loves exploring new places
+```text
+src/
+├── actions/
+│   ├── locations.ts          # Server Actions for grouped location queries
+│   └── media.ts              # Server Actions for creating/deleting media pins
+├── app/
+│   ├── api/storage/signed-upload/route.ts
+│   ├── auth/callback/route.ts
+│   ├── login/page.tsx
+│   ├── signup/page.tsx
+│   ├── upload/page.tsx
+│   ├── globals.css
+│   ├── layout.tsx
+│   └── page.tsx
+├── components/
+│   ├── auth/AuthCard.tsx
+│   ├── globe/
+│   │   ├── EarthCanvas.tsx
+│   │   ├── GlobeViewport.tsx
+│   │   └── LocationSidebar.tsx
+│   ├── media/
+│   │   ├── LocationCarousel.tsx
+│   │   └── PhotoStacks.tsx
+│   ├── providers/StoreProvider.tsx
+│   ├── ui/
+│   │   ├── GlassPanel.tsx
+│   │   ├── LocationBadge.tsx
+│   │   ├── MediaCard.tsx
+│   │   └── StarfieldBackdrop.tsx
+│   ├── upload/
+│   │   ├── LocationPicker.tsx
+│   │   └── MediaUploader.tsx
+│   └── GeoOrbitShell.tsx
+├── db/
+│   ├── index.ts              # Neon serverless Drizzle instance
+│   ├── schema.ts             # users, locations, and media tables
+│   └── queries/              # Centralized Drizzle queries
+├── lib/
+│   ├── supabase/             # Browser, server, admin, and middleware clients
+│   ├── validations/media.ts  # Shared Zod schemas
+│   ├── geography.ts          # Terrain metadata & badge styles
+│   ├── storage.ts            # Supabase Storage upload helpers
+│   └── supabase.ts
+├── store/
+│   ├── globeSlice.ts
+│   ├── hooks.ts
+│   └── store.ts
+├── types/geoorbit.ts
+└── middleware.ts
+```
 
 ---
 
-## 🔒 Privacy & Security
+## 🗄️ Database Schema (`src/db/schema.ts`)
 
-- End-to-end encryption for personal data
-- Private memory vaults with user-controlled visibility
-- Secure image storage with access controls
-- Two-factor authentication option
-- Data backup and recovery
-- GDPR compliance
+- **`users`**: `id` (uuid, PK), `email`, `username`, `avatarUrl`, `createdAt`
+- **`locations`**: `id` (uuid, PK), `name`, `country`, `geographyType` (`mountain | beach | cave | forest | desert | urban`), `latitude`, `longitude`, `createdAt`
+- **`media`**: `id` (uuid, PK), `userId` (FK -> `users.id`), `locationId` (FK -> `locations.id`), `type` (`photo | video`), `url`, `thumbnailUrl`, `caption`, `createdAt`
 
 ---
 
-## 🌍 Community Features
+## 🚀 Getting Started
 
-- Share travel tips and recommendations
-- Connect with fellow travelers
-- Join group planning sessions
-- Rate and review destinations
-- Participate in travel challenges
-- Earn achievements and badges
+### 1. Install Dependencies
 
----
+```bash
+npm install
+```
 
-## 🚀 Future Roadmap
+### 2. Configure Environment Variables
 
-- AI-powered travel recommendations
-- Augmented reality navigation
-- Voice-assisted trip planning
-- Social media integration
-- VR travel previews
-- Sustainable travel options
-- Group trip splitting tools
-- Travel insurance integration
-- Flight and hotel booking
-- Language translation features
+Copy `.env.example` to `.env.local` and fill in your Neon and Supabase credentials:
 
----
+```env
+DATABASE_URL="postgresql://user:password@ep-example-123456.us-east-2.aws.neon.tech/wandervault?sslmode=require"
+NEXT_PUBLIC_SUPABASE_URL="https://your-project-ref.supabase.co"
+NEXT_PUBLIC_SUPABASE_ANON_KEY="your-supabase-anon-key"
+SUPABASE_SERVICE_ROLE_KEY="your-supabase-service-role-key"
+NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET="travel-media"
+NEXT_PUBLIC_SITE_URL="http://localhost:3000"
+JWT_SECRET="your-super-secret-jwt-token-at-least-32-chars"
+```
 
-## 📊 Data Management
+Create a public bucket named `travel-media` (or match `NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET`) in your Supabase Storage dashboard.
 
-**User Data**
-- Profiles, preferences, and history
-- Travel photos and memories
-- Planned trips and wishlists
+### 3. Push the Database Schema
 
-**Location Data**
-- Geotagged images and memories
-- Destination information
-- User-generated guides
+```bash
+npm run db:push
+```
 
-**Social Data**
-- Connections and followers
-- Recommendations and reviews
-- Shared experiences
+### 4. Run the Development Server
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) to explore the 3D globe.
 
 ---
 
-## 🌟 Why WanderVault?
+## 📜 Available Scripts
 
-WanderVault stands out by combining practical trip planning with the emotional value of preserving travel memories. It's not just a planning tool but a digital scrapbook that grows with your travel experiences, all while connecting you with a global community of explorers.
-
----
-
-## 📄 License
-
-This project is open-source and available under the MIT License.
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Feel free to submit issues, feature requests, or pull requests.
-
----
-
-**Built with ❤️ by Ritik Nagpure**
-
-*Wander, Capture, Share - Your Journey, Your Story.*
+- `npm run dev` — Start Next.js development server (Webpack mode)
+- `npm run build` — Build production bundle
+- `npm run start` — Start production server
+- `npm run lint` — Run ESLint
+- `npm run db:generate` — Generate Drizzle migrations
+- `npm run db:push` — Push schema directly to Neon PostgreSQL
+- `npm run db:studio` — Open Drizzle Studio

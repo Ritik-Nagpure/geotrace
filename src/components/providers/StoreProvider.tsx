@@ -50,6 +50,7 @@ export function StoreProvider({
           email: u.email ?? "",
           username:
             (u.user_metadata?.username as string | undefined) ||
+            (u.user_metadata?.user_name as string | undefined) ||
             (u.user_metadata?.full_name as string | undefined) ||
             u.email?.split("@")[0] ||
             "Explorer",

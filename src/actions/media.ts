@@ -25,21 +25,27 @@ export async function createMediaPinAction(rawInput: CreateMediaPinInput) {
     error: authError,
   } = await supabase.auth.getUser();
 
-  if (authError || !user || !user.email) {
+  if (authError || !user) {
     return {
       success: false as const,
       error: "You must be signed in to pin media.",
     };
   }
 
+  const resolvedEmail =
+    user.email ||
+    (user.user_metadata?.email as string | undefined) ||
+    `${user.id}@users.noreply.wandervault.local`;
+
   try {
     await upsertUserProfile({
       id: user.id,
-      email: user.email,
+      email: resolvedEmail,
       username:
         (user.user_metadata?.username as string | undefined) ||
+        (user.user_metadata?.user_name as string | undefined) ||
         (user.user_metadata?.full_name as string | undefined) ||
-        user.email.split("@")[0],
+        resolvedEmail.split("@")[0],
       avatarUrl: (user.user_metadata?.avatar_url as string | undefined) ?? null,
     });
 

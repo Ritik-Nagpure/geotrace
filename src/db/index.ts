@@ -6,8 +6,12 @@ type DatabaseInstance = NeonHttpDatabase<typeof schema>;
 
 let cachedDb: DatabaseInstance | null = null;
 
+function getDatabaseUrl(): string | undefined {
+  return process.env.DATABASE_URL || process.env.NEON_DB;
+}
+
 export function isDatabaseConfigured(): boolean {
-  return Boolean(process.env.DATABASE_URL);
+  return Boolean(getDatabaseUrl());
 }
 
 export function getDb(): DatabaseInstance {
@@ -15,10 +19,10 @@ export function getDb(): DatabaseInstance {
     return cachedDb;
   }
 
-  const databaseUrl = process.env.DATABASE_URL;
+  const databaseUrl = getDatabaseUrl();
   if (!databaseUrl) {
     throw new Error(
-      "DATABASE_URL is not configured. Please set it in your environment variables."
+      "DATABASE_URL (or NEON_DB) is not configured. Please set it in your environment variables."
     );
   }
 

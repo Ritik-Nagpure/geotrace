@@ -27,14 +27,19 @@ export function AuthFormPanel({
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = redirectTo ?? searchParams.get("next") ?? "/";
+  const urlError =
+    searchParams.get("error_description") || searchParams.get("error");
 
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(urlError);
   const [notice, setNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [oauthProvider, setOauthProvider] = useState<
+    "google" | "github" | null
+  >(null);
 
   const isSignup = mode === "signup";
 
@@ -114,18 +119,32 @@ export function AuthFormPanel({
       return;
     }
 
-    const supabase = createSupabaseBrowserClient();
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider,
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
-          nextPath
-        )}`,
-      },
-    });
+    setOauthProvider(provider);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+            nextPath
+          )}`,
+        },
+      });
 
-    if (oauthError) {
-      setError(oauthError.message);
+      if (oauthError) {
+        setError(oauthError.message);
+        setOauthProvider(null);
+        return;
+      }
+
+      if (data?.url) {
+        window.location.assign(data.url);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to start OAuth sign-in."
+      );
+      setOauthProvider(null);
     }
   };
 
@@ -185,17 +204,19 @@ export function AuthFormPanel({
       <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
+          disabled={oauthProvider !== null}
           onClick={() => handleOAuth("google")}
-          className="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-cyan-300/40 hover:bg-white/10"
+          className="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-cyan-300/40 hover:bg-white/10 disabled:opacity-60"
         >
-          Google
+          {oauthProvider === "google" ? "Connecting..." : "Google"}
         </button>
         <button
           type="button"
+          disabled={oauthProvider !== null}
           onClick={() => handleOAuth("github")}
-          className="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-cyan-300/40 hover:bg-white/10"
+          className="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-cyan-300/40 hover:bg-white/10 disabled:opacity-60"
         >
-          GitHub
+          {oauthProvider === "github" ? "Connecting..." : "GitHub"}
         </button>
       </div>
 

@@ -45,30 +45,36 @@ export async function POST(request: Request) {
     const mode = body.mode === "signup" ? "signup" : "login";
     const normalizedEmail = (body.email ?? "").trim().toLowerCase();
 
-    const parsed =
-      mode === "signup"
-        ? signupSchema.safeParse({
-            email: normalizedEmail,
-            password: body.password ?? "",
-            username: body.username ?? "",
-          })
-        : loginSchema.safeParse({
-            email: normalizedEmail,
-            password: body.password ?? "",
-          });
+    let password = "";
+    let username = normalizedEmail.split("@")[0] || "Explorer";
 
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message ?? "Invalid input." },
-        { status: 400 }
-      );
+    if (mode === "signup") {
+      const parsed = signupSchema.safeParse({
+        email: normalizedEmail,
+        password: body.password ?? "",
+        username: body.username ?? "",
+      });
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "Invalid input." },
+          { status: 400 }
+        );
+      }
+      password = parsed.data.password;
+      username = parsed.data.username.trim();
+    } else {
+      const parsed = loginSchema.safeParse({
+        email: normalizedEmail,
+        password: body.password ?? "",
+      });
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "Invalid input." },
+          { status: 400 }
+        );
+      }
+      password = parsed.data.password;
     }
-
-    const password = parsed.data.password;
-    const username =
-      mode === "signup"
-        ? (parsed.data as { username: string }).username.trim()
-        : normalizedEmail.split("@")[0] || "Explorer";
 
     if (mode === "signup") {
       // 1. If Supabase Admin key is configured, create an auto-confirmed Supabase user

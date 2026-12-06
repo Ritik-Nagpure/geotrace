@@ -14,8 +14,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quality-test-build:
-    name: Lint, Quality, Tests, E2E & Build
+  # 1. Code Quality & Static Verification (runs first)
+  code-quality:
+    name: 1. Code Quality & Static Verification
     runs-on: ubuntu-latest
 
     steps:
@@ -31,25 +32,122 @@ jobs:
       - name: Install dependencies
         run: node scripts/ci-step.mjs "Install Dependencies" npm ci
 
-      - name: Step 1 — Linting (ESLint)
+      - name: Generate Next.js route types
+        run: node scripts/ci-step.mjs "Next.js Typegen" npx next typegen
+
+      - name: TypeScript check (application)
+        run: node scripts/ci-step.mjs "TypeScript App Check" npm run typecheck
+
+      - name: TypeScript check (tests)
+        run: node scripts/ci-step.mjs "TypeScript Test Check" npx tsc -p tsconfig.test.json --noEmit
+
+  # 2a. Linting (parallel after code-quality)
+  lint:
+    name: 2a. ESLint Linting
+    needs: [code-quality]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: node scripts/ci-step.mjs "Install Dependencies" npm ci
+
+      - name: Run ESLint
         run: node scripts/ci-step.mjs "ESLint Linting" npm run lint
 
-      - name: Step 2 — Code Quality (App & Test TypeScript Checks)
-        run: |
-          node scripts/ci-step.mjs "Next.js Typegen" npx next typegen
-          node scripts/ci-step.mjs "TypeScript App Check" npm run typecheck
-          node scripts/ci-step.mjs "TypeScript Test Check" npx tsc -p tsconfig.test.json --noEmit
+  # 2b. Dependency Security Audit (parallel after code-quality)
+  security-audit:
+    name: 2b. Production Security Audit
+    needs: [code-quality]
+    runs-on: ubuntu-latest
 
-      - name: Step 3 — Code Quality (Production Security Audit)
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: node scripts/ci-step.mjs "Install Dependencies" npm ci
+
+      - name: Run npm production security audit
         run: node scripts/ci-step.mjs "Production Dependency Audit" npm audit --omit=dev --audit-level=critical
 
-      - name: Step 4 — Unit Tests
+  # 2c. Repository & Config Hygiene Check (parallel after code-quality)
+  hygiene-check:
+    name: 2c. Repo & Config Hygiene Check
+    needs: [code-quality]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run repository hygiene & conflict-marker checks
+        run: node scripts/ci-step.mjs "Repo Hygiene Check" node scripts/hygiene-check.mjs
+
+  # 3. Unit Tests (runs after all parallel checks succeed)
+  unit-tests:
+    name: 3. Unit Tests
+    needs: [lint, security-audit, hygiene-check]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: node scripts/ci-step.mjs "Install Dependencies" npm ci
+
+      - name: Run unit test suite
         run: node scripts/ci-step.mjs "Unit Tests" npm test
 
-      - name: Install Playwright Chromium for E2E
+  # 4. End-to-End Tests (runs strictly after unit tests succeed)
+  e2e-tests:
+    name: 4. End-to-End (E2E) Tests
+    needs: [unit-tests]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: node scripts/ci-step.mjs "Install Dependencies" npm ci
+
+      - name: Install Playwright Chromium browser
         run: node scripts/ci-step.mjs "Playwright Browser Install" npx playwright install --with-deps chromium
 
-      - name: Step 5 — End-to-End (E2E) Tests
+      - name: Run Playwright E2E suite
         env:
           CI: "true"
           E2E_TEST_MODE: "1"
@@ -66,7 +164,26 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Step 6 — Build Production Bundle
+  # 5. Production Build (runs strictly after E2E tests succeed)
+  build:
+    name: 5. Production Build
+    needs: [e2e-tests]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: node scripts/ci-step.mjs "Install Dependencies" npm ci
+
+      - name: Build production bundle
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -76,10 +193,10 @@ jobs:
           NEON_DB: ${{ secrets.NEON_DB }}
         run: node scripts/ci-step.mjs "Production Build" npm run build
 
+  # 6. Deploy Application (runs strictly after build succeeds on main/manual dispatch)
   deploy:
-    name: Deploy Application
-    needs: [quality-test-build]
-    # Runs strictly after all quality, unit test, E2E test, and build steps succeed
+    name: 6. Deploy Application
+    needs: [build]
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:

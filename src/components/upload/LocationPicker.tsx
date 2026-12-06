@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Compass, Loader2, MapPin, Search } from "lucide-react";
 import type { GeographyType } from "@/db/schema";
 import { GEOGRAPHY_LIST } from "@/lib/geography";
@@ -40,37 +40,123 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
   const [results, setResults] = useState<NominatimResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isReversing, setIsReversing] = useState(false);
+  const [searchNotice, setSearchNotice] = useState<string | null>(null);
+  const [hoverCoords, setHoverCoords] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
 
-  const searchPlace = async () => {
-    const trimmed = query.trim();
-    if (!trimmed) return;
+  const skipNextDebounceRef = useRef(false);
+  const valueRef = useRef(value);
+  valueRef.current = value;
 
-    setIsSearching(true);
-    try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&q=${encodeURIComponent(
-          trimmed
-        )}`
-      );
-      if (!res.ok) return;
-      const data = (await res.json()) as NominatimResult[];
-      setResults(data);
-    } catch {
-      // Silently ignore network errors during geocoding lookup
-    } finally {
-      setIsSearching(false);
+  const applySuggestion = useCallback(
+    (item: NominatimResult, closeDropdown: boolean) => {
+      const lat = Number.parseFloat(item.lat);
+      const lng = Number.parseFloat(item.lon);
+      if (Number.isNaN(lat) || Number.isNaN(lng)) return;
+
+      const shortName =
+        item.address?.peak ||
+        item.address?.city ||
+        item.address?.town ||
+        item.address?.village ||
+        item.display_name.split(",")[0]?.trim() ||
+        item.display_name;
+      const country =
+        item.address?.country || valueRef.current.country || "Unknown";
+
+      onChange({
+        ...valueRef.current,
+        locationId: null,
+        name: shortName,
+        country,
+        latitude: Number(lat.toFixed(5)),
+        longitude: Number(lng.toFixed(5)),
+      });
+
+      if (closeDropdown) {
+        skipNextDebounceRef.current = true;
+        setQuery(item.display_name);
+        setResults([]);
+      }
+      setSearchNotice(null);
+    },
+    [onChange]
+  );
+
+  const searchPlace = useCallback(
+    async (rawQuery: string, autoPickFirst: boolean) => {
+      const trimmed = rawQuery.trim();
+      if (trimmed.length < 2) {
+        setResults([]);
+        setSearchNotice(null);
+        return;
+      }
+
+      setIsSearching(true);
+      setSearchNotice(null);
+      try {
+        const res = await fetch(
+          `/api/geocode?q=${encodeURIComponent(trimmed)}`
+        );
+        if (!res.ok) {
+          setSearchNotice("Location search unavailable right now.");
+          return;
+        }
+        const data = (await res.json()) as NominatimResult[];
+        setResults(data);
+
+        if (data.length === 0) {
+          setSearchNotice(
+            "No matching place found. Try a broader name or click directly on the world map."
+          );
+          return;
+        }
+
+        if (autoPickFirst) {
+          applySuggestion(data[0], false);
+        }
+      } catch {
+        setSearchNotice("Network error while searching location.");
+      } finally {
+        setIsSearching(false);
+      }
+    },
+    [applySuggestion]
+  );
+
+  // Debounced search as user types
+  useEffect(() => {
+    if (skipNextDebounceRef.current) {
+      skipNextDebounceRef.current = false;
+      return;
     }
-  };
+    const trimmed = query.trim();
+    if (trimmed.length < 3) {
+      setResults([]);
+      setSearchNotice(null);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void searchPlace(trimmed, false);
+    }, 400);
+
+    return () => window.clearTimeout(timer);
+  }, [query, searchPlace]);
 
   const reverseGeocode = async (lat: number, lng: number) => {
     setIsReversing(true);
     try {
       const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lng}`
+        `/api/geocode?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(
+          lng
+        )}`
       );
       if (!res.ok) return;
       const data = (await res.json()) as NominatimResult;
-      const country = data.address?.country || value.country;
+      const country = data.address?.country || valueRef.current.country;
       const derivedName =
         data.address?.peak ||
         data.address?.city ||
@@ -78,54 +164,35 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
         data.address?.village ||
         data.address?.state ||
         data.display_name?.split(",")[0] ||
-        value.name;
+        valueRef.current.name;
 
       onChange({
-        ...value,
+        ...valueRef.current,
         locationId: null,
         latitude: Number(lat.toFixed(5)),
         longitude: Number(lng.toFixed(5)),
-        name: derivedName || value.name,
-        country: country || value.country,
+        name: derivedName || valueRef.current.name,
+        country: country || valueRef.current.country,
       });
     } catch {
-      onChange({
-        ...value,
-        locationId: null,
-        latitude: Number(lat.toFixed(5)),
-        longitude: Number(lng.toFixed(5)),
-      });
+      // Keep clicked coordinates if reverse geocode fails
     } finally {
       setIsReversing(false);
     }
   };
 
-  const handleSelectSuggestion = (item: NominatimResult) => {
-    const lat = Number.parseFloat(item.lat);
-    const lng = Number.parseFloat(item.lon);
-    const shortName = item.display_name.split(",")[0]?.trim() || item.display_name;
-    const country = item.address?.country || value.country || "Unknown";
-
-    onChange({
-      ...value,
-      locationId: null,
-      name: shortName,
-      country,
-      latitude: Number(lat.toFixed(5)),
-      longitude: Number(lng.toFixed(5)),
-    });
-    setResults([]);
-    setQuery(item.display_name);
+  const getCoordsFromMouse = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const xRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const yRatio = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    return {
+      lng: xRatio * 360 - 180,
+      lat: 90 - yRatio * 180,
+    };
   };
 
-  const handleMapClick = (e: React.MouseEvent<SVGSVGElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const xRatio = (e.clientX - rect.left) / rect.width;
-    const yRatio = (e.clientY - rect.top) / rect.height;
-
-    const lng = xRatio * 360 - 180;
-    const lat = 90 - yRatio * 180;
-
+  const handleMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const { lat, lng } = getCoordsFromMouse(e);
     onChange({
       ...value,
       locationId: null,
@@ -135,12 +202,12 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
     void reverseGeocode(lat, lng);
   };
 
-  const pinX = ((value.longitude + 180) / 360) * 100;
-  const pinY = ((90 - value.latitude) / 180) * 100;
+  const pinX = Math.max(0, Math.min(100, ((value.longitude + 180) / 360) * 100));
+  const pinY = Math.max(0, Math.min(100, ((90 - value.latitude) / 180) * 100));
 
   return (
     <div className="space-y-4">
-      {/* Nominatim Search Bar */}
+      {/* OpenStreetMap Search Bar */}
       <div>
         <label className="mb-1.5 block text-xs font-medium text-slate-300">
           Search Location (OpenStreetMap)
@@ -155,16 +222,16 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  void searchPlace();
+                  void searchPlace(query, true);
                 }
               }}
-              placeholder="e.g., Mount Fitz Roy, Zermatt, Reynisfjara..."
+              placeholder="e.g., Shimla, Mount Fitz Roy, Zermatt..."
               className="w-full rounded-xl border border-white/15 bg-slate-900/70 py-2.5 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-cyan-400/60 focus:outline-none"
             />
           </div>
           <button
             type="button"
-            onClick={() => void searchPlace()}
+            onClick={() => void searchPlace(query, true)}
             disabled={isSearching}
             className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-300/30 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25 disabled:opacity-60"
           >
@@ -176,13 +243,17 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
           </button>
         </div>
 
+        {searchNotice ? (
+          <p className="mt-1.5 text-xs text-amber-300/90">{searchNotice}</p>
+        ) : null}
+
         {results.length > 0 ? (
-          <div className="mt-2 max-h-44 overflow-y-auto rounded-xl border border-cyan-300/25 bg-slate-950/95 p-1 shadow-xl">
+          <div className="mt-2 max-h-48 overflow-y-auto rounded-xl border border-cyan-300/25 bg-slate-950/95 p-1 shadow-xl">
             {results.map((item) => (
               <button
                 key={item.place_id}
                 type="button"
-                onClick={() => handleSelectSuggestion(item)}
+                onClick={() => applySuggestion(item, true)}
                 className="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-xs text-slate-200 transition hover:bg-cyan-500/15"
               >
                 <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300" />
@@ -193,11 +264,11 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
         ) : null}
       </div>
 
-      {/* Interactive Coordinate Mini-Map */}
+      {/* Real Equirectangular NASA Blue Marble Interactive Map (exact 2:1 aspect ratio) */}
       <div>
         <div className="mb-1.5 flex items-center justify-between text-xs">
           <span className="font-medium text-slate-300">
-            Interactive Coordinate Pin (Click anywhere on grid)
+            Interactive World Map (Click anywhere to pin)
           </span>
           {isReversing ? (
             <span className="inline-flex items-center gap-1 text-[11px] text-cyan-300">
@@ -206,18 +277,34 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
             </span>
           ) : (
             <span className="font-mono text-[11px] text-cyan-300">
-              {value.latitude.toFixed(3)}°, {value.longitude.toFixed(3)}°
+              {hoverCoords
+                ? `${hoverCoords.lat.toFixed(2)}°, ${hoverCoords.lng.toFixed(2)}°`
+                : `${value.latitude.toFixed(3)}°, ${value.longitude.toFixed(3)}°`}
             </span>
           )}
         </div>
 
-        <div className="relative overflow-hidden rounded-xl border border-cyan-300/20 bg-[radial-gradient(circle_at_center,rgba(14,165,233,0.16),rgba(2,6,23,0.95))]">
+        <div
+          onClick={handleMapClick}
+          onMouseMove={(e) => setHoverCoords(getCoordsFromMouse(e))}
+          onMouseLeave={() => setHoverCoords(null)}
+          className="relative aspect-[2/1] w-full cursor-crosshair overflow-hidden rounded-xl border border-cyan-300/25 bg-[#031224] select-none"
+        >
+          {/* Real NASA Blue Marble Equirectangular World Texture (1:1 coordinate match) */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/textures/earth-blue-marble.jpg"
+            alt="Interactive world coordinate map"
+            draggable={false}
+            className="pointer-events-none h-full w-full object-fill brightness-110 contrast-105"
+          />
+
+          {/* Subtle Lat/Lng Reference Grid */}
           <svg
             viewBox="0 0 360 180"
-            onClick={handleMapClick}
-            className="h-44 w-full cursor-crosshair select-none"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-0 h-full w-full"
           >
-            {/* Graticule grid */}
             {[-60, -30, 0, 30, 60].map((latLine) => (
               <line
                 key={`lat-${latLine}`}
@@ -227,11 +314,11 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
                 y2={90 - latLine}
                 stroke={
                   latLine === 0
-                    ? "rgba(56,189,248,0.3)"
-                    : "rgba(148,163,184,0.12)"
+                    ? "rgba(103,232,249,0.38)"
+                    : "rgba(148,163,184,0.16)"
                 }
                 strokeDasharray={latLine === 0 ? undefined : "2 3"}
-                strokeWidth={0.6}
+                strokeWidth={0.5}
               />
             ))}
             {[-120, -60, 0, 60, 120].map((lngLine) => (
@@ -243,29 +330,13 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
                 y2={180}
                 stroke={
                   lngLine === 0
-                    ? "rgba(56,189,248,0.3)"
-                    : "rgba(148,163,184,0.12)"
+                    ? "rgba(103,232,249,0.38)"
+                    : "rgba(148,163,184,0.16)"
                 }
                 strokeDasharray={lngLine === 0 ? undefined : "2 3"}
-                strokeWidth={0.6}
+                strokeWidth={0.5}
               />
             ))}
-
-            {/* Simplified continent silhouettes for spatial context */}
-            <g fill="rgba(56,189,248,0.14)" stroke="rgba(103,232,249,0.28)" strokeWidth="0.6">
-              {/* North America */}
-              <path d="M35,28 L95,22 L115,48 L92,72 L70,82 L50,62 Z" />
-              {/* South America */}
-              <path d="M98,92 L126,98 L132,126 L114,158 L98,136 Z" />
-              {/* Europe */}
-              <path d="M168,26 L215,24 L222,46 L172,52 Z" />
-              {/* Africa */}
-              <path d="M168,58 L215,58 L226,95 L202,132 L182,115 L165,80 Z" />
-              {/* Asia */}
-              <path d="M218,22 L318,28 L325,68 L285,88 L235,76 L220,52 Z" />
-              {/* Australia */}
-              <path d="M286,110 L328,112 L330,138 L292,140 Z" />
-            </g>
           </svg>
 
           {/* Pulsing Target Marker */}
@@ -273,7 +344,7 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
             style={{ left: `${pinX}%`, top: `${pinY}%` }}
             className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
           >
-            <span className="absolute -inset-3 animate-ping rounded-full bg-cyan-400/35" />
+            <span className="absolute -inset-3 animate-ping rounded-full bg-cyan-400/40" />
             <span className="relative flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-cyan-400 shadow-[0_0_16px_rgba(34,211,238,0.95)]">
               <span className="h-1.5 w-1.5 rounded-full bg-slate-950" />
             </span>

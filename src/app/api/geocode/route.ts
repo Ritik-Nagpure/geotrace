@@ -1,0 +1,64 @@
+import { NextResponse } from "next/server";
+
+const NOMINATIM_HEADERS = {
+  "User-Agent": "WanderVault/1.0 (https://github.com/Ritik-Nagpure/geotrace)",
+  "Accept-Language": "en",
+};
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const query = searchParams.get("q")?.trim();
+  const lat = searchParams.get("lat");
+  const lon = searchParams.get("lon");
+
+  try {
+    if (query) {
+      const upstream = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&q=${encodeURIComponent(
+          query
+        )}`,
+        { headers: NOMINATIM_HEADERS, cache: "no-store" }
+      );
+
+      if (!upstream.ok) {
+        return NextResponse.json(
+          { error: "Location search service unavailable." },
+          { status: upstream.status }
+        );
+      }
+
+      const data = await upstream.json();
+      return NextResponse.json(data);
+    }
+
+    if (lat !== null && lon !== null) {
+      const upstream = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${encodeURIComponent(
+          lat
+        )}&lon=${encodeURIComponent(lon)}`,
+        { headers: NOMINATIM_HEADERS, cache: "no-store" }
+      );
+
+      if (!upstream.ok) {
+        return NextResponse.json(
+          { error: "Reverse geocoding failed." },
+          { status: upstream.status }
+        );
+      }
+
+      const data = await upstream.json();
+      return NextResponse.json(data);
+    }
+
+    return NextResponse.json(
+      { error: "Provide either 'q' or 'lat' and 'lon' query parameters." },
+      { status: 400 }
+    );
+  } catch (err) {
+    console.error("Geocode proxy error:", err);
+    return NextResponse.json(
+      { error: "Unable to reach OpenStreetMap geocoding service." },
+      { status: 502 }
+    );
+  }
+}

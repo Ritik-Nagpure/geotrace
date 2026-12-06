@@ -11,10 +11,8 @@ import {
 } from "@/store/globeSlice";
 import {
   clampLatitude,
-  EARTH_CONTINENTS,
   normalizeLongitude,
   projectPoint,
-  projectPolygonToSvgPath,
   shortestLongitudeDelta,
 } from "@/lib/earth-projection";
 import { getGeographyMeta } from "@/lib/geography";
@@ -76,6 +74,8 @@ export const EarthCanvas = memo(function EarthCanvas() {
     lng: cameraState.lng,
     zoom: 1,
     targetZoom: 1,
+    textureReady: false,
+    expandStartTime: 0,
     expandProgress: 0.001,
     hasExpanded: false,
     isZoomed: cameraState.isZoomed,
@@ -102,7 +102,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
   const dragPointerRef = useRef({ active: false, lastX: 0, lastY: 0 });
   const pinchDistRef = useRef<number | null>(null);
 
-  // Measure viewport and maintain a crisp 0.55x aspect-matched render buffer
+  // Measure viewport and maintain a crisp aspect-matched render buffer
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -152,7 +152,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
     cameraState.isTransitioning,
   ]);
 
-  // Load local NASA Blue Marble texture once at native 2048x1024
+  // Load local NASA Blue Marble texture once, then begin 0 -> full expansion
   useEffect(() => {
     let cancelled = false;
     const img = new window.Image();
@@ -169,6 +169,9 @@ export const EarthCanvas = memo(function EarthCanvas() {
       srcCtx.drawImage(img, 0, 0, SRC_W, SRC_H);
       sourcePixelsRef.current = srcCtx.getImageData(0, 0, SRC_W, SRC_H).data;
       lastRenderSigRef.current = "";
+
+      animStateRef.current.textureReady = true;
+      animStateRef.current.expandStartTime = performance.now();
       setTextureReady(true);
     };
 
@@ -196,19 +199,26 @@ export const EarthCanvas = memo(function EarthCanvas() {
     return () => el.removeEventListener("wheel", handleWheel);
   }, []);
 
-  // Unified 60fps loop: direct-resolution sphere projection (zero zoom pixelation, zero color-threshold distortion)
+  // Unified 60fps loop: renders ONLY the realistic Blue Marble Earth expanding 0 -> full
   useEffect(() => {
     let rafId = 0;
-    const mountTime = performance.now();
-    let prevTime = mountTime;
+    let prevTime = performance.now();
     const expandDuration = 760;
 
-    const getGlobeGeometry = (w: number, h: number, s: typeof animStateRef.current) => {
+    const getGlobeGeometry = (
+      w: number,
+      h: number,
+      s: typeof animStateRef.current
+    ) => {
       const isDesktop = w >= h * 1.15;
       const cx = w / 2;
       const cy = isDesktop ? h / 2 : h * 0.34;
-      const baseR = (isDesktop ? Math.min(w * 0.34, h * 0.34) : Math.min(w, h) * 0.32);
-      const r = Math.max(0.5, baseR * s.zoom * s.expandProgress);
+      const baseR = isDesktop
+        ? Math.min(w * 0.34, h * 0.34)
+        : Math.min(w, h) * 0.32;
+      const r = s.textureReady
+        ? Math.max(0.5, baseR * s.zoom * s.expandProgress)
+        : 0;
       return { cx, cy, r };
     };
 
@@ -224,7 +234,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
       const src = sourcePixelsRef.current;
       const canvas = sphereCanvasRef.current;
       const ctx = canvas?.getContext("2d");
-      if (!src || !canvas || !ctx) return;
+      if (!src || !canvas || !ctx || radius < 1) return;
 
       const sig = `${centerLat.toFixed(3)}|${centerLng.toFixed(3)}|${radius.toFixed(2)}|${bufW}x${bufH}`;
       if (sig === lastRenderSigRef.current) return;
@@ -241,11 +251,6 @@ export const EarthCanvas = memo(function EarthCanvas() {
       const imgData = imageDataRef.current;
       const out = imgData.data;
       out.fill(0);
-
-      if (radius < 1) {
-        ctx.putImageData(imgData, 0, 0);
-        return;
-      }
 
       const phi0 = centerLat * DEG_TO_RAD;
       const sinPhi0 = Math.sin(phi0);
@@ -335,7 +340,6 @@ export const EarthCanvas = memo(function EarthCanvas() {
             src[i01 + 2] * w01 +
             src[i11 + 2] * w11;
 
-          // Continuous, threshold-free planetary lighting (preserves polar ice & coastline transitions cleanly)
           const diffuse = Math.max(0, nx * SUN_X + ny * SUN_Y + nz * SUN_Z);
           const limb = Math.pow(nz, 0.3);
           const shade = (0.28 + 0.72 * diffuse) * (0.52 + 0.5 * limb);
@@ -364,7 +368,10 @@ export const EarthCanvas = memo(function EarthCanvas() {
       if (atmosphereCircleRef.current) {
         atmosphereCircleRef.current.setAttribute("cx", cx.toFixed(1));
         atmosphereCircleRef.current.setAttribute("cy", cy.toFixed(1));
-        atmosphereCircleRef.current.setAttribute("r", (radius * 1.13).toFixed(1));
+        atmosphereCircleRef.current.setAttribute(
+          "r",
+          (radius * 1.13).toFixed(1)
+        );
       }
       if (rimCircleRef.current) {
         rimCircleRef.current.setAttribute("cx", cx.toFixed(1));
@@ -383,7 +390,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
         const el = pinGroupRefs.current[loc.id];
         if (!el) continue;
 
-        if (!s.hasExpanded) {
+        if (!s.hasExpanded || !s.textureReady) {
           el.style.opacity = "0";
           el.style.pointerEvents = "none";
           continue;
@@ -421,8 +428,11 @@ export const EarthCanvas = memo(function EarthCanvas() {
 
       const s = animStateRef.current;
 
-      if (!s.hasExpanded) {
-        const rawExpand = Math.min(1, (now - mountTime) / expandDuration);
+      if (s.textureReady && !s.hasExpanded) {
+        const rawExpand = Math.min(
+          1,
+          (now - s.expandStartTime) / expandDuration
+        );
         s.expandProgress = Math.max(0.001, easeOutCubic(rawExpand));
         if (rawExpand >= 1) {
           s.hasExpanded = true;
@@ -563,40 +573,9 @@ export const EarthCanvas = memo(function EarthCanvas() {
     [dispatch]
   );
 
-  // Instant SVG base shown only during the ~10ms before Blue Marble decodes
   const isDesktop = bufferSize.w >= bufferSize.h * 1.15;
   const initCx = bufferSize.w / 2;
   const initCy = isDesktop ? bufferSize.h / 2 : bufferSize.h * 0.34;
-  const initR = isDesktop
-    ? Math.min(bufferSize.w * 0.34, bufferSize.h * 0.34)
-    : Math.min(bufferSize.w, bufferSize.h) * 0.32;
-
-  const fallbackSvgShapes = textureReady
-    ? null
-    : (() => {
-        const land: string[] = [];
-        const ice: string[] = [];
-        const desert: string[] = [];
-        const water: string[] = [];
-        for (const shape of EARTH_CONTINENTS) {
-          for (const ring of shape.rings) {
-            const d = projectPolygonToSvgPath(
-              ring,
-              cameraState.lat,
-              cameraState.lng,
-              initR,
-              initCx,
-              initCy
-            );
-            if (!d) continue;
-            if (shape.kind === "ice") ice.push(d);
-            else if (shape.kind === "desert") desert.push(d);
-            else if (shape.kind === "water") water.push(d);
-            else if (shape.kind === "land") land.push(d);
-          }
-        }
-        return { land, ice, desert, water };
-      })();
 
   return (
     <div
@@ -618,38 +597,20 @@ export const EarthCanvas = memo(function EarthCanvas() {
         width={bufferSize.w}
         height={bufferSize.h}
         style={{ opacity: textureReady ? 1 : 0 }}
-        className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-200"
+        className="pointer-events-none absolute inset-0 h-full w-full"
       />
 
-      {/* Full-screen SVG Overlay: Atmosphere Halo + Fresnel Rim + Pins */}
+      {/* Full-screen SVG Overlay: Atmosphere Halo + Fresnel Rim + Pins (no old fallback Earth) */}
       <svg
         ref={svgOverlayRef}
         viewBox={`0 0 ${bufferSize.w} ${bufferSize.h}`}
         preserveAspectRatio="none"
         role="img"
         aria-label="Interactive Cloud-Free Earth"
+        style={{ opacity: textureReady ? 1 : 0 }}
         className="absolute inset-0 h-full w-full"
       >
         <defs>
-          <radialGradient id="wv-ocean" cx="34%" cy="30%" r="74%">
-            <stop offset="0%" stopColor="#1b6da8" />
-            <stop offset="35%" stopColor="#0d4a7c" />
-            <stop offset="72%" stopColor="#072b4e" />
-            <stop offset="100%" stopColor="#031224" />
-          </radialGradient>
-          <linearGradient id="wv-land" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#3f7d45" />
-            <stop offset="50%" stopColor="#2c6336" />
-            <stop offset="100%" stopColor="#1f4b2c" />
-          </linearGradient>
-          <linearGradient id="wv-desert" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#c7a267" stopOpacity="0.82" />
-            <stop offset="100%" stopColor="#a67c47" stopOpacity="0.78" />
-          </linearGradient>
-          <linearGradient id="wv-ice" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#f1f5f9" />
-            <stop offset="100%" stopColor="#cbd5e1" />
-          </linearGradient>
           <radialGradient id="wv-atmosphere" cx="50%" cy="50%" r="50%">
             <stop offset="72%" stopColor="#38bdf8" stopOpacity="0" />
             <stop offset="88%" stopColor="#0ea5e9" stopOpacity="0.26" />
@@ -661,43 +622,21 @@ export const EarthCanvas = memo(function EarthCanvas() {
             <stop offset="97%" stopColor="#67e8f9" stopOpacity="0.26" />
             <stop offset="100%" stopColor="#bae6fd" stopOpacity="0.48" />
           </radialGradient>
-          <clipPath id="wv-earth-clip">
-            <circle cx={initCx} cy={initCy} r={initR} />
-          </clipPath>
         </defs>
 
         <circle
           ref={atmosphereCircleRef}
           cx={initCx}
           cy={initCy}
-          r={initR * 1.13}
+          r={0}
           fill="url(#wv-atmosphere)"
           className="pointer-events-none"
         />
-
-        {fallbackSvgShapes ? (
-          <g clipPath="url(#wv-earth-clip)">
-            <circle cx={initCx} cy={initCy} r={initR} fill="url(#wv-ocean)" />
-            {fallbackSvgShapes.land.map((d, i) => (
-              <path key={`land-${i}`} d={d} fill="url(#wv-land)" />
-            ))}
-            {fallbackSvgShapes.desert.map((d, i) => (
-              <path key={`desert-${i}`} d={d} fill="url(#wv-desert)" />
-            ))}
-            {fallbackSvgShapes.water.map((d, i) => (
-              <path key={`water-${i}`} d={d} fill="#0c4878" />
-            ))}
-            {fallbackSvgShapes.ice.map((d, i) => (
-              <path key={`ice-${i}`} d={d} fill="url(#wv-ice)" />
-            ))}
-          </g>
-        ) : null}
-
         <circle
           ref={rimCircleRef}
           cx={initCx}
           cy={initCy}
-          r={initR}
+          r={0}
           fill="url(#wv-rim)"
           className="pointer-events-none"
         />
@@ -705,7 +644,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
           ref={horizonCircleRef}
           cx={initCx}
           cy={initCy}
-          r={initR}
+          r={0}
           fill="none"
           stroke="rgba(125, 211, 252, 0.45)"
           strokeWidth="0.9"

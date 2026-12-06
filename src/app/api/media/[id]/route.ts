@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { getDatabaseUrl, isDatabaseConfigured } from "@/db";
+import { e2eGetAsset, isE2EMockActive } from "@/lib/e2e-store";
+import { extractRequestLogContext, logger } from "@/lib/logger";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -10,7 +12,27 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  if (!UUID_RE.test(id) || !isDatabaseConfigured()) {
+  if (!UUID_RE.test(id)) {
+    return new NextResponse("Not Found", { status: 404 });
+  }
+
+  if (isE2EMockActive()) {
+    const asset = e2eGetAsset(id);
+    if (!asset) {
+      return new NextResponse("Not Found", { status: 404 });
+    }
+    const buffer = Buffer.from(asset.dataBase64, "base64");
+    return new NextResponse(buffer, {
+      status: 200,
+      headers: {
+        "Content-Type": asset.mimeType,
+        "Content-Length": String(buffer.byteLength),
+        "Cache-Control": "public, max-age=31536000, immutable",
+      },
+    });
+  }
+
+  if (!isDatabaseConfigured()) {
     return new NextResponse("Not Found", { status: 404 });
   }
 
@@ -39,7 +61,11 @@ export async function GET(
       },
     });
   } catch (err) {
-    console.error("Serve media asset error:", err);
+    logger.error("media.asset.serve_failed", "Failed serving media asset", {
+      ...extractRequestLogContext(_request),
+      meta: { assetId: id },
+      error: err,
+    });
     return new NextResponse("Internal Server Error", { status: 500 });
   }
 }

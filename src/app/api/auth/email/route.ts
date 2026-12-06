@@ -5,6 +5,8 @@ import { getDatabaseUrl, isDatabaseConfigured } from "@/db";
 import { ensureDatabaseSchema } from "@/db/ensure-schema";
 import { createFamilyForAdmin } from "@/db/queries/family";
 import { upsertUserProfile } from "@/db/queries/users";
+import { e2eSignupOrLogin, isE2EMockActive } from "@/lib/e2e-store";
+import { extractRequestLogContext, logger } from "@/lib/logger";
 import {
   hashPassword,
   SESSION_COOKIE_NAME,
@@ -39,6 +41,8 @@ function attachSessionCookie(
 }
 
 export async function POST(request: Request) {
+  const startMs = Date.now();
+  const reqCtx = extractRequestLogContext(request);
   try {
     const body = (await request.json()) as {
       mode?: "login" | "signup" | "admin-login" | "admin-signup";
@@ -97,6 +101,37 @@ export async function POST(request: Request) {
         );
       }
       password = parsed.data.password;
+    }
+
+    if (isE2EMockActive()) {
+      const outcome = e2eSignupOrLogin({
+        mode,
+        email: normalizedEmail,
+        password,
+        username,
+        familyName,
+      });
+      if (!outcome.ok) {
+        logger.warn("auth.failed", outcome.error, {
+          ...reqCtx,
+          durationMs: Date.now() - startMs,
+          meta: { mode, status: outcome.status },
+        });
+        return NextResponse.json(
+          { error: outcome.error },
+          { status: outcome.status }
+        );
+      }
+      logger.info("auth.success", `User authenticated via ${mode}`, {
+        ...reqCtx,
+        userId: outcome.user.id,
+        durationMs: Date.now() - startMs,
+        meta: { mode, role: outcome.user.role },
+      });
+      return attachSessionCookie(
+        NextResponse.json({ user: outcome.user }),
+        outcome.user
+      );
     }
 
     // --- SIGNUP / ADMIN-SIGNUP ---
@@ -381,12 +416,21 @@ export async function POST(request: Request) {
       }
     }
 
+    logger.warn("auth.failed", "Invalid email or password attempt", {
+      ...reqCtx,
+      durationMs: Date.now() - startMs,
+      meta: { mode },
+    });
     return NextResponse.json(
       { error: "Invalid email or password." },
       { status: 401 }
     );
   } catch (err) {
-    console.error("Auth email error:", err);
+    logger.error("auth.error", "Authentication handler error", {
+      ...reqCtx,
+      durationMs: Date.now() - startMs,
+      error: err,
+    });
     return NextResponse.json(
       {
         error:

@@ -140,10 +140,10 @@ export function FamilyManager({ currentUser, family }: FamilyManagerProps) {
                 {family ? family.name : "Family Section"}
               </h1>
               <p className="mt-1 text-xs text-slate-400">
-                Family members can see each other&apos;s shared{" "}
-                <span className="text-cyan-300">Family</span> pins, while{" "}
-                <span className="text-amber-300">Private</span> pins remain
-                visible only to their creator.
+                Family members can see shared{" "}
+                <span className="text-cyan-300">Family</span> pins they are
+                tagged on, while <span className="text-amber-300">Private</span>{" "}
+                pins remain visible only to their creator.
               </p>
             </div>
           </div>

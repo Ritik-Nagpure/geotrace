@@ -5,11 +5,19 @@ import { db, getDatabaseUrl, isDatabaseConfigured } from "@/db";
 import { ensureDatabaseSchema } from "@/db/ensure-schema";
 import { families, users } from "@/db/schema";
 import { hashPassword } from "@/lib/auth";
+import {
+  e2eAddMemberToFamily,
+  e2eCreateFamilyForAdmin,
+  e2eGetFamilyForUser,
+  e2eRemoveMemberFromFamily,
+  isE2EMockActive,
+} from "@/lib/e2e-store";
 import type { FamilyInfoDTO } from "@/types/geoorbit";
 
 export async function getFamilyForUser(
   userId: string
 ): Promise<FamilyInfoDTO | null> {
+  if (isE2EMockActive()) return e2eGetFamilyForUser(userId);
   if (!isDatabaseConfigured()) return null;
 
   await ensureDatabaseSchema();
@@ -50,6 +58,7 @@ export async function createFamilyForAdmin(params: {
   adminUserId: string;
   familyName: string;
 }) {
+  if (isE2EMockActive()) return e2eCreateFamilyForAdmin(params);
   await ensureDatabaseSchema();
 
   const existing = await db.query.users.findFirst({
@@ -88,6 +97,7 @@ export async function addMemberToFamily(params: {
   email: string;
   password: string;
 }) {
+  if (isE2EMockActive()) return e2eAddMemberToFamily(params);
   await ensureDatabaseSchema();
 
   const normalizedEmail = params.email.trim().toLowerCase();
@@ -146,6 +156,10 @@ export async function removeMemberFromFamily(params: {
   memberId: string;
   adminUserId: string;
 }) {
+  if (isE2EMockActive()) {
+    e2eRemoveMemberFromFamily(params);
+    return;
+  }
   await ensureDatabaseSchema();
 
   if (params.memberId === params.adminUserId) {

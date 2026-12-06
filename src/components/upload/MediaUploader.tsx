@@ -21,6 +21,7 @@ import {
   LocationPicker,
   type SelectedLocationFormState,
 } from "@/components/upload/LocationPicker";
+import { FamilyTagSelector } from "@/components/upload/FamilyTagSelector";
 import {
   inferMediaTypeFromMime,
   uploadFileDirectToSupabase,
@@ -28,12 +29,16 @@ import {
 } from "@/lib/storage";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { createMediaPinAction } from "@/actions/media";
-import type { LocationWithMediaDTO } from "@/types/geoorbit";
+import type {
+  FamilyMemberDTO,
+  LocationWithMediaDTO,
+} from "@/types/geoorbit";
 
 interface MediaUploaderProps {
   userId: string;
   prefilledLocation?: LocationWithMediaDTO | null;
   existingLocations?: LocationWithMediaDTO[];
+  familyMembers?: FamilyMemberDTO[];
 }
 
 interface QueuedMediaItem {
@@ -48,12 +53,16 @@ export function MediaUploader({
   userId,
   prefilledLocation,
   existingLocations = [],
+  familyMembers = [],
 }: MediaUploaderProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [items, setItems] = useState<QueuedMediaItem[]>([]);
   const [sharedCaption, setSharedCaption] = useState("");
+  const [taggedUserIds, setTaggedUserIds] = useState<string[]>(
+    () => prefilledLocation?.taggedMembers?.map((m) => m.id) ?? []
+  );
   const [isDragging, setIsDragging] = useState(false);
   const [exifNotice, setExifNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -295,6 +304,7 @@ export function MediaUploader({
 
         const result = await createMediaPinAction({
           locationId: activeLocationId,
+          taggedUserIds: idx === 0 ? taggedUserIds : [],
           name: locationState.name,
           country: locationState.country,
           geographyType: locationState.geographyType,
@@ -563,6 +573,9 @@ export function MediaUploader({
                           latitude: found.latitude,
                           longitude: found.longitude,
                         });
+                        setTaggedUserIds(
+                          found.taggedMembers?.map((m) => m.id) ?? []
+                        );
                       }
                     }}
                     className="w-full rounded-xl border border-white/15 bg-slate-900/80 px-3 py-2.5 text-sm text-white focus:border-cyan-400/60 focus:outline-none"
@@ -581,6 +594,14 @@ export function MediaUploader({
               <LocationPicker
                 value={locationState}
                 onChange={setLocationState}
+              />
+
+              <FamilyTagSelector
+                familyMembers={familyMembers}
+                ownerId={userId}
+                selectedIds={taggedUserIds}
+                onChange={setTaggedUserIds}
+                visibility={locationState.visibility}
               />
             </div>
 

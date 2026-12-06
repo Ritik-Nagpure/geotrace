@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { ensureDatabaseSchema } from "@/db/ensure-schema";
-import { findOrCreateLocation } from "@/db/queries/locations";
+import { findOrCreateLocation, syncLocationTags } from "@/db/queries/locations";
 import { createMediaRecord, deleteMediaRecord } from "@/db/queries/media";
 import { upsertUserProfile } from "@/db/queries/users";
 import { getServerSessionUser } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import {
   createMediaPinSchema,
   type CreateMediaPinInput,
@@ -49,6 +50,16 @@ export async function createMediaPinAction(rawInput: CreateMediaPinInput) {
       longitude: parsed.data.longitude,
     });
 
+    const canSyncTags =
+      location.userId === user.id || user.role === "admin" || !location.userId;
+    if (canSyncTags && parsed.data.taggedUserIds.length > 0) {
+      await syncLocationTags({
+        locationId: location.id,
+        ownerUserId: location.userId ?? user.id,
+        taggedUserIds: parsed.data.taggedUserIds,
+      });
+    }
+
     const createdMedia = await createMediaRecord({
       userId: user.id,
       locationId: location.id,
@@ -59,6 +70,19 @@ export async function createMediaPinAction(rawInput: CreateMediaPinInput) {
     });
 
     revalidatePath("/");
+    revalidatePath("/profile");
+
+    logger.info("media.pin.created", "Created media pin item", {
+      userId: user.id,
+      route: "action:createMediaPinAction",
+      meta: {
+        locationId: location.id,
+        mediaId: createdMedia.id,
+        mediaType: parsed.data.type,
+        visibility: parsed.data.visibility,
+        taggedCount: parsed.data.taggedUserIds.length,
+      },
+    });
 
     return {
       success: true as const,
@@ -66,7 +90,11 @@ export async function createMediaPinAction(rawInput: CreateMediaPinInput) {
       mediaId: createdMedia.id,
     };
   } catch (err) {
-    console.error("Failed to create media pin:", err);
+    logger.error("media.pin.create_failed", "Failed to create media pin", {
+      userId: user.id,
+      route: "action:createMediaPinAction",
+      error: err,
+    });
     return {
       success: false as const,
       error:
@@ -96,8 +124,19 @@ export async function deleteMediaPinAction(mediaId: string) {
     }
 
     revalidatePath("/");
+    logger.info("media.pin.deleted", "Deleted media item", {
+      userId: user.id,
+      route: "action:deleteMediaPinAction",
+      meta: { mediaId, locationId: deleted.locationId },
+    });
     return { success: true as const, locationId: deleted.locationId };
   } catch (err) {
+    logger.warn("media.pin.delete_denied", "Delete media item blocked or failed", {
+      userId: user.id,
+      route: "action:deleteMediaPinAction",
+      meta: { mediaId },
+      error: err,
+    });
     return {
       success: false as const,
       error:

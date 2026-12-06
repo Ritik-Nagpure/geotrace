@@ -115,6 +115,35 @@ export async function ensureDatabaseSchema(): Promise<void> {
       );
     `;
 
+    await sql`
+      CREATE TABLE IF NOT EXISTS location_tags (
+        location_id uuid NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (location_id, user_id)
+      );
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS app_logs (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        level text NOT NULL,
+        event text NOT NULL,
+        message text NOT NULL,
+        request_id text,
+        user_id uuid,
+        route text,
+        duration_ms double precision,
+        meta_json text,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+    `;
+
+    await sql`
+      CREATE INDEX IF NOT EXISTS idx_app_logs_created_at
+      ON app_logs (created_at DESC);
+    `;
+
     schemaInitialized = true;
   })().catch((err) => {
     initPromise = null;

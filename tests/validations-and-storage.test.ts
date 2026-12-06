@@ -8,6 +8,7 @@ import {
   loginSchema,
   signedUploadRequestSchema,
   signupSchema,
+  updateLocationPinSchema,
 } from "../src/lib/validations/media";
 import {
   buildStorageObjectPath,
@@ -36,6 +37,30 @@ describe("validation schemas & storage helpers", () => {
       caption: "Sunrise over Matterhorn",
     });
     assert.equal(pin.success, true);
+
+    const updatedPin = updateLocationPinSchema.safeParse({
+      locationId: "11111111-1111-4111-8111-111111111111",
+      name: "Berlin",
+      country: "Germany",
+      geographyType: "urban",
+      visibility: "family",
+      latitude: 52.52,
+      longitude: 13.405,
+      taggedUserIds: ["22222222-2222-4222-8222-222222222222"],
+    });
+    assert.equal(updatedPin.success, true);
+
+    const badTagUpdate = updateLocationPinSchema.safeParse({
+      locationId: "11111111-1111-4111-8111-111111111111",
+      name: "Berlin",
+      country: "Germany",
+      geographyType: "urban",
+      visibility: "family",
+      latitude: 52.52,
+      longitude: 13.405,
+      taggedUserIds: ["not-a-uuid"],
+    });
+    assert.equal(badTagUpdate.success, false);
   });
 
   it("rejects out-of-bounds coordinates and invalid geography types", () => {

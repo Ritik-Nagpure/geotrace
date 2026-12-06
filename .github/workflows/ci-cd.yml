@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   quality-test-build:
-    name: Code Quality, Test & Build
+    name: Lint, Quality, Tests, E2E & Build
     runs-on: ubuntu-latest
 
     steps:
@@ -29,23 +29,44 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
-        run: npm ci
-        continue-on-error: true
+        run: node scripts/ci-step.mjs "Install Dependencies" npm ci
 
-      - name: Code quality check — TypeScript
-        continue-on-error: true
-        run: npx tsc --noEmit
+      - name: Step 1 — Linting (ESLint)
+        run: node scripts/ci-step.mjs "ESLint Linting" npm run lint
 
-      - name: Code quality check — ESLint
-        continue-on-error: true
-        run: npm run lint
+      - name: Step 2 — Code Quality (App & Test TypeScript Checks)
+        run: |
+          node scripts/ci-step.mjs "Next.js Typegen" npx next typegen
+          node scripts/ci-step.mjs "TypeScript App Check" npm run typecheck
+          node scripts/ci-step.mjs "TypeScript Test Check" npx tsc -p tsconfig.test.json --noEmit
 
-      - name: Run unit tests
-        continue-on-error: true
-        run: npm test
+      - name: Step 3 — Code Quality (Production Security Audit)
+        run: node scripts/ci-step.mjs "Production Dependency Audit" npm audit --omit=dev --audit-level=critical
 
-      - name: Build production bundle
-        continue-on-error: true
+      - name: Step 4 — Unit Tests
+        run: node scripts/ci-step.mjs "Unit Tests" npm test
+
+      - name: Install Playwright Chromium for E2E
+        run: node scripts/ci-step.mjs "Playwright Browser Install" npx playwright install --with-deps chromium
+
+      - name: Step 5 — End-to-End (E2E) Tests
+        env:
+          CI: "true"
+          E2E_TEST_MODE: "1"
+        run: node scripts/ci-step.mjs "Playwright E2E Tests" npm run test:e2e
+
+      - name: Upload E2E failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-diagnostics
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Step 6 — Build Production Bundle
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -53,13 +74,13 @@ jobs:
           NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           NEON_DB: ${{ secrets.NEON_DB }}
-        run: npm run build
+        run: node scripts/ci-step.mjs "Production Build" npm run build
 
   deploy:
     name: Deploy Application
     needs: [quality-test-build]
-    # Proceed with deployment even if quality, test, or build steps fail
-    if: always() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    # Runs strictly after all quality, unit test, E2E test, and build steps succeed
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
@@ -71,21 +92,33 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify deployment target configuration
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ] && [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error title=Deploy Stopped::No deploy secret configured (RENDER_DEPLOY_HOOK_URL or VERCEL_TOKEN)."
+            echo "❌ PIPELINE STOPPED: Configure RENDER_DEPLOY_HOOK_URL (Render) or VERCEL_TOKEN + VERCEL_ORG_ID + VERCEL_PROJECT_ID (Vercel) in GitHub Repository Secrets."
+            exit 1
+          fi
+
       - name: Trigger Render deployment
         if: env.RENDER_DEPLOY_HOOK_URL != ''
-        continue-on-error: true
-        run: curl -fsSL -X POST "$RENDER_DEPLOY_HOOK_URL"
+        run: |
+          echo "=== [DEPLOY] Triggering Render deploy hook ==="
+          RESPONSE_FILE=$(mktemp)
+          HTTP_STATUS=$(curl -sS -o "$RESPONSE_FILE" -w "%{http_code}" -X POST "$RENDER_DEPLOY_HOOK_URL" || true)
+          echo "Render API HTTP status: $HTTP_STATUS"
+          cat "$RESPONSE_FILE" || true
+          echo ""
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            echo "::error title=Render Deploy Failed::Render deploy hook returned HTTP $HTTP_STATUS"
+            echo "❌ PIPELINE STOPPED: Render deploy hook failed with HTTP $HTTP_STATUS."
+            exit 1
+          fi
+          echo "[PASS] Render deployment triggered successfully."
 
       - name: Deploy to Vercel (Production)
         if: env.VERCEL_TOKEN != ''
-        continue-on-error: true
         run: |
           npx vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
           npx vercel build --prod --token="$VERCEL_TOKEN"
           npx vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
-
-      - name: Check deploy secret configuration
-        if: env.RENDER_DEPLOY_HOOK_URL == '' && env.VERCEL_TOKEN == ''
-        run: |
-          echo "No deploy secret configured yet."
-          echo "Add RENDER_DEPLOY_HOOK_URL (for Render) or VERCEL_TOKEN + VERCEL_ORG_ID + VERCEL_PROJECT_ID (for Vercel) in GitHub -> Settings -> Secrets and variables -> Actions."

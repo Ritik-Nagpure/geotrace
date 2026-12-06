@@ -3,6 +3,7 @@ import {
   doublePrecision,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -78,9 +79,26 @@ export const media = pgTable("media", {
     .notNull(),
 });
 
+export const locationTags = pgTable(
+  "location_tags",
+  {
+    locationId: uuid("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.locationId, table.userId] })]
+);
+
 export const usersRelations = relations(users, ({ many, one }) => ({
   media: many(media),
   locations: many(locations),
+  locationTags: many(locationTags),
   family: one(families, {
     fields: [users.familyId],
     references: [families.id],
@@ -97,11 +115,38 @@ export const familiesRelations = relations(families, ({ many, one }) => ({
 
 export const locationsRelations = relations(locations, ({ many, one }) => ({
   media: many(media),
+  tags: many(locationTags),
   owner: one(users, {
     fields: [locations.userId],
     references: [users.id],
   }),
 }));
+
+export const locationTagsRelations = relations(locationTags, ({ one }) => ({
+  location: one(locations, {
+    fields: [locationTags.locationId],
+    references: [locations.id],
+  }),
+  user: one(users, {
+    fields: [locationTags.userId],
+    references: [users.id],
+  }),
+}));
+
+export const appLogs = pgTable("app_logs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  level: text("level").notNull(),
+  event: text("event").notNull(),
+  message: text("message").notNull(),
+  requestId: text("request_id"),
+  userId: uuid("user_id"),
+  route: text("route"),
+  durationMs: doublePrecision("duration_ms"),
+  metaJson: text("meta_json"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
 
 export const mediaRelations = relations(media, ({ one }) => ({
   user: one(users, {
@@ -129,3 +174,4 @@ export type NewMediaRecord = typeof media.$inferInsert;
 export type GeographyType = (typeof geographyTypeEnum.enumValues)[number];
 export type MediaType = (typeof mediaTypeEnum.enumValues)[number];
 export type PinVisibility = (typeof pinVisibilityEnum.enumValues)[number];
+export type AppLogRecord = typeof appLogs.$inferSelect;

@@ -411,6 +411,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
         if (!s.hasExpanded || !s.textureReady) {
           el.style.opacity = "0";
           el.style.pointerEvents = "none";
+          el.dataset.visible = "false";
           continue;
         }
 
@@ -427,6 +428,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
         if (!pt.visible) {
           el.style.opacity = "0";
           el.style.pointerEvents = "none";
+          el.dataset.visible = "false";
         } else {
           const opacity = Math.min(1, 0.35 + pt.depth * 0.9);
           const isSel = el.dataset.selected === "true";
@@ -437,6 +439,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
           );
           el.style.opacity = opacity.toFixed(2);
           el.style.pointerEvents = "auto";
+          el.dataset.visible = "true";
         }
       }
     };
@@ -819,8 +822,11 @@ export const EarthCanvas = memo(function EarthCanvas() {
               {hoveredPin.name}
             </p>
             <p className="text-[11px] text-cyan-200/80">
-              {hoveredPin.country} • {hoveredPin.mediaCount}{" "}
-              {hoveredPin.mediaCount === 1 ? "item" : "items"}
+              {hoveredPin.id.startsWith("showcase-")
+                ? `${hoveredPin.country} • Public Preview Pin`
+                : `${hoveredPin.country} • ${hoveredPin.mediaCount} ${
+                    hoveredPin.mediaCount === 1 ? "item" : "items"
+                  }`}
             </p>
           </motion.div>
         ) : null}

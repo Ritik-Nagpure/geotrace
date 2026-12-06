@@ -1,6 +1,10 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PinVisibility } from "@/db/schema";
-import type { AuthUserSummary, LocationWithMediaDTO } from "@/types/geoorbit";
+import type {
+  AuthUserSummary,
+  FamilyMemberDTO,
+  LocationWithMediaDTO,
+} from "@/types/geoorbit";
 
 export type GroupByMode = "country" | "geography";
 
@@ -25,6 +29,7 @@ export interface AuthState {
 
 export interface GlobeState {
   locations: LocationWithMediaDTO[];
+  familyMembers: FamilyMemberDTO[];
   selectedLocationId: string | null;
   groupByMode: GroupByMode;
   autoRotate: boolean;
@@ -43,6 +48,7 @@ export const DEFAULT_ORBIT_CAMERA: CameraState = {
 
 const initialState: GlobeState = {
   locations: [],
+  familyMembers: [],
   selectedLocationId: null,
   groupByMode: "geography",
   autoRotate: true,
@@ -64,6 +70,9 @@ export const globeSlice = createSlice({
   reducers: {
     setLocations(state, action: PayloadAction<LocationWithMediaDTO[]>) {
       state.locations = action.payload;
+    },
+    setFamilyMembers(state, action: PayloadAction<FamilyMemberDTO[]>) {
+      state.familyMembers = action.payload;
     },
     selectLocation(
       state,
@@ -195,11 +204,33 @@ export const globeSlice = createSlice({
         loc.visibility = action.payload.visibility;
       }
     },
+    updateLocationPinState(
+      state,
+      action: PayloadAction<LocationWithMediaDTO>
+    ) {
+      const updated = action.payload;
+      const idx = state.locations.findIndex((l) => l.id === updated.id);
+      if (idx >= 0) {
+        state.locations[idx] = updated;
+      } else {
+        state.locations.unshift(updated);
+      }
+
+      if (state.selectedLocationId === updated.id && state.cameraState.isZoomed) {
+        state.cameraState = {
+          ...state.cameraState,
+          lat: updated.latitude,
+          lng: updated.longitude,
+          isTransitioning: true,
+        };
+      }
+    },
   },
 });
 
 export const {
   setLocations,
+  setFamilyMembers,
   selectLocation,
   backToOrbit,
   setGroupByMode,
@@ -213,6 +244,7 @@ export const {
   removeMediaFromLocation,
   removeLocation,
   updateLocationVisibilityState,
+  updateLocationPinState,
 } = globeSlice.actions;
 
 export default globeSlice.reducer;

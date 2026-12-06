@@ -16,13 +16,16 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   backToOrbit,
   setAuthUser,
+  setFamilyMembers,
   setLocations,
 } from "@/store/globeSlice";
+import { getRandomShowcasePins, isShowcaseLocationId } from "@/lib/showcase-pins";
 import {
   createSupabaseBrowserClient,
   isSupabaseConfigured,
 } from "@/lib/supabase/client";
 import type {
+  FamilyMemberDTO,
   FeaturedClusterCardDTO,
   LocationWithMediaDTO,
 } from "@/types/geoorbit";
@@ -30,21 +33,27 @@ import type {
 interface GeoOrbitShellProps {
   initialLocations: LocationWithMediaDTO[];
   featuredClusters: FeaturedClusterCardDTO[][];
+  familyMembers?: FamilyMemberDTO[];
 }
 
 export function GeoOrbitShell({
   initialLocations,
   featuredClusters,
+  familyMembers = [],
 }: GeoOrbitShellProps) {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { cameraState, selectedLocationId, authState } = useAppSelector(
+  const { cameraState, selectedLocationId, authState, locations } = useAppSelector(
     (state) => state.globe
   );
 
   useEffect(() => {
     dispatch(setLocations(initialLocations));
   }, [dispatch, initialLocations]);
+
+  useEffect(() => {
+    dispatch(setFamilyMembers(familyMembers));
+  }, [dispatch, familyMembers]);
 
   const handleSignOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
@@ -53,11 +62,19 @@ export function GeoOrbitShell({
       await supabase.auth.signOut().catch(() => {});
     }
     dispatch(setAuthUser(null));
+    dispatch(setFamilyMembers([]));
+    dispatch(setLocations(getRandomShowcasePins()));
     dispatch(backToOrbit());
     router.refresh();
   };
 
   const isAuthenticated = Boolean(authState.user);
+  const displayLocations =
+    locations.length > 0 || isAuthenticated ? locations : initialLocations;
+  const selectedShowcasePin =
+    !isAuthenticated && isShowcaseLocationId(selectedLocationId)
+      ? displayLocations.find((l) => l.id === selectedLocationId) ?? null
+      : null;
   const showCarousel =
     isAuthenticated &&
     Boolean(selectedLocationId) &&
@@ -200,9 +217,9 @@ export function GeoOrbitShell({
                   </div>
 
                   <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4 text-[11px] text-slate-400">
-                    <span>Interactive 3D Globe</span>
+                    <span>Random Earth Previews</span>
                     <span className="font-mono text-cyan-300">
-                      {initialLocations.length} pins
+                      {displayLocations.length} pins
                     </span>
                   </div>
                 </GlassPanel>
@@ -213,7 +230,7 @@ export function GeoOrbitShell({
 
         {/* CENTER OPEN SPACE: Transparent on desktop so full-screen Earth receives drag & wheel directly */}
         <section className="relative order-1 h-[54vh] min-h-[360px] w-full lg:order-2 lg:h-full">
-          {isAuthenticated ? (
+          {isAuthenticated || cameraState.isZoomed ? (
             <button
               type="button"
               onClick={() => dispatch(backToOrbit())}
@@ -230,6 +247,24 @@ export function GeoOrbitShell({
                 <MapPin className="h-5 w-5" />
               )}
             </button>
+          ) : null}
+
+          {selectedShowcasePin ? (
+            <div className="pointer-events-auto absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-full border border-cyan-300/30 bg-slate-950/85 px-4 py-1.5 text-xs text-slate-200 shadow-lg backdrop-blur-md">
+              <span className="font-semibold text-cyan-200">
+                {selectedShowcasePin.name}, {selectedShowcasePin.country}
+              </span>
+              <span className="hidden text-slate-400 sm:inline">
+                • Sign in to view & pin family memories
+              </span>
+              <button
+                type="button"
+                onClick={() => dispatch(backToOrbit())}
+                className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-white/20"
+              >
+                Orbit
+              </button>
+            </div>
           ) : null}
         </section>
 

@@ -11,7 +11,10 @@
   "include": [
     "tests/**/*.ts",
     "src/lib/earth-projection.ts",
+    "src/lib/location-access.ts",
     "src/lib/location-groups.ts",
+    "src/lib/log-format.ts",
+    "src/lib/showcase-pins.ts",
     "src/lib/storage.ts",
     "src/lib/geography.ts",
     "src/lib/validations/**/*.ts",

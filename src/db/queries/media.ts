@@ -3,6 +3,11 @@ import { neon } from "@neondatabase/serverless";
 import { db, getDatabaseUrl } from "@/db";
 import { ensureDatabaseSchema } from "@/db/ensure-schema";
 import { media, type MediaType } from "@/db/schema";
+import {
+  e2eCreateMediaRecord,
+  e2eDeleteMediaRecord,
+  isE2EMockActive,
+} from "@/lib/e2e-store";
 
 const API_MEDIA_PREFIX = "/api/media/";
 const UUID_RE =
@@ -28,6 +33,7 @@ export async function createMediaRecord(input: {
   thumbnailUrl?: string | null;
   caption?: string | null;
 }) {
+  if (isE2EMockActive()) return e2eCreateMediaRecord(input);
   await ensureDatabaseSchema();
   const [created] = await db
     .insert(media)
@@ -49,6 +55,7 @@ export async function deleteMediaRecord(params: {
   actorUserId: string;
   isAdmin: boolean;
 }) {
+  if (isE2EMockActive()) return e2eDeleteMediaRecord(params);
   await ensureDatabaseSchema();
 
   const existing = await db.query.media.findFirst({

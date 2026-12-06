@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ensureDatabaseSchema } from "@/db/ensure-schema";
 import { upsertUserProfile } from "@/db/queries/users";
 import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import { extractRequestLogContext, logger } from "@/lib/logger";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 function resolvePublicOrigin(request: Request): string {
@@ -60,7 +61,20 @@ export async function GET(request: Request) {
           avatarUrl:
             (data.user.user_metadata?.avatar_url as string | undefined) ?? null,
         }).catch((err) => {
-          console.error("Profile sync failed during OAuth callback:", err);
+          logger.error(
+            "auth.oauth.profile_sync_failed",
+            "Profile sync failed during OAuth callback",
+            {
+              ...extractRequestLogContext(request),
+              userId: data.user.id,
+              error: err,
+            }
+          );
+        });
+
+        logger.info("auth.oauth.success", "OAuth sign-in callback succeeded", {
+          ...extractRequestLogContext(request),
+          userId: data.user.id,
         });
 
         const response = NextResponse.redirect(`${publicOrigin}${next}`);

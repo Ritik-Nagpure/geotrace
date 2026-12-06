@@ -13,6 +13,12 @@ import {
   signSessionToken,
   verifyPassword,
 } from "@/lib/auth";
+import {
+  e2eUpdatePassword,
+  e2eUpsertUserProfile,
+  isE2EMockActive,
+} from "@/lib/e2e-store";
+import { logger } from "@/lib/logger";
 import { cookies } from "next/headers";
 
 export async function updateProfileAction(input: {
@@ -41,18 +47,30 @@ export async function updateProfileAction(input: {
   }
 
   try {
-    if (!isDatabaseConfigured()) {
-      return { success: false as const, error: "Database is not configured." };
-    }
-
-    await ensureDatabaseSchema();
-    await db
-      .update(users)
-      .set({
+    if (isE2EMockActive()) {
+      e2eUpsertUserProfile({
+        id: user.id,
+        email: user.email,
         username: cleanName,
         avatarUrl: cleanAvatar,
-      })
-      .where(eq(users.id, user.id));
+      });
+    } else {
+      if (!isDatabaseConfigured()) {
+        return {
+          success: false as const,
+          error: "Database is not configured.",
+        };
+      }
+
+      await ensureDatabaseSchema();
+      await db
+        .update(users)
+        .set({
+          username: cleanName,
+          avatarUrl: cleanAvatar,
+        })
+        .where(eq(users.id, user.id));
+    }
 
     // Refresh local JWT session cookie if present
     const cookieStore = await cookies();
@@ -75,11 +93,21 @@ export async function updateProfileAction(input: {
     revalidatePath("/family");
     revalidatePath("/");
 
+    logger.info("profile.updated", "Updated user profile", {
+      userId: user.id,
+      route: "action:updateProfileAction",
+    });
+
     return {
       success: true as const,
       user: { ...user, username: cleanName, avatarUrl: cleanAvatar },
     };
   } catch (err) {
+    logger.error("profile.update_failed", "Failed updating user profile", {
+      userId: user.id,
+      route: "action:updateProfileAction",
+      error: err,
+    });
     return {
       success: false as const,
       error: err instanceof Error ? err.message : "Failed to update profile.",
@@ -104,6 +132,26 @@ export async function updatePasswordAction(input: {
   }
 
   try {
+    if (isE2EMockActive()) {
+      const outcome = e2eUpdatePassword({
+        userId: user.id,
+        currentPassword: input.currentPassword,
+        newPassword: input.newPassword,
+      });
+      if (outcome.success) {
+        logger.info("profile.password_updated", "User changed password (E2E store)", {
+          userId: user.id,
+          route: "action:updatePasswordAction",
+        });
+      } else {
+        logger.warn("profile.password_rejected", outcome.error, {
+          userId: user.id,
+          route: "action:updatePasswordAction",
+        });
+      }
+      return outcome;
+    }
+
     const dbUrl = getDatabaseUrl();
     if (!dbUrl) {
       return { success: false as const, error: "Database is not configured." };
@@ -124,6 +172,10 @@ export async function updatePasswordAction(input: {
     }
 
     if (!verifyPassword(input.currentPassword, String(rows[0].password_hash))) {
+      logger.warn("profile.password_rejected", "Password update rejected due to incorrect current password", {
+        userId: user.id,
+        route: "action:updatePasswordAction",
+      });
       return {
         success: false as const,
         error: "Current password is incorrect.",
@@ -135,8 +187,18 @@ export async function updatePasswordAction(input: {
       UPDATE local_accounts SET password_hash = ${nextHash} WHERE user_id = ${user.id}
     `;
 
+    logger.info("profile.password_updated", "User updated account password", {
+      userId: user.id,
+      route: "action:updatePasswordAction",
+    });
+
     return { success: true as const };
   } catch (err) {
+    logger.error("profile.password_failed", "Failed updating password", {
+      userId: user.id,
+      route: "action:updatePasswordAction",
+      error: err,
+    });
     return {
       success: false as const,
       error: err instanceof Error ? err.message : "Failed to update password.",

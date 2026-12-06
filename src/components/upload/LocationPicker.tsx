@@ -49,7 +49,9 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
 
   const skipNextDebounceRef = useRef(false);
   const valueRef = useRef(value);
-  valueRef.current = value;
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
 
   const applySuggestion = useCallback(
     (item: NominatimResult, closeDropdown: boolean) => {
@@ -135,8 +137,6 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
     }
     const trimmed = query.trim();
     if (trimmed.length < 3) {
-      setResults([]);
-      setSearchNotice(null);
       return;
     }
 
@@ -219,7 +219,14 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
             <input
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setQuery(next);
+                if (next.trim().length < 3) {
+                  setResults([]);
+                  setSearchNotice(null);
+                }
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();

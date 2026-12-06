@@ -15,15 +15,24 @@ import {
   Loader2,
   Lock,
   Maximize2,
+  Minimize2,
+  Pencil,
   Plus,
+  Save,
   Trash2,
   User,
+  UserCheck,
   Users,
   X,
 } from "lucide-react";
 import { GlassPanel } from "@/components/ui/GlassPanel";
 import { LocationBadge } from "@/components/ui/LocationBadge";
 import { MediaCardPlaceholder } from "@/components/ui/MediaCard";
+import {
+  LocationPicker,
+  type SelectedLocationFormState,
+} from "@/components/upload/LocationPicker";
+import { FamilyTagSelector } from "@/components/upload/FamilyTagSelector";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   backToOrbit,
@@ -31,18 +40,20 @@ import {
   removeMediaFromLocation,
   setMediaIndex,
   setMediaTab,
+  updateLocationPinState,
   updateLocationVisibilityState,
 } from "@/store/globeSlice";
 import { deleteMediaPinAction } from "@/actions/media";
 import {
   deleteLocationPinAction,
+  updateLocationPinAction,
   updateLocationVisibilityAction,
 } from "@/actions/locations";
 
 export function LocationCarousel() {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { locations, selectedLocationId, mediaModal, authState } =
+  const { locations, familyMembers, selectedLocationId, mediaModal, authState } =
     useAppSelector((state) => state.globe);
 
   const [confirmDeleteMediaId, setConfirmDeleteMediaId] = useState<
@@ -53,7 +64,22 @@ export function LocationCarousel() {
   const [isDeletingPin, setIsDeletingPin] = useState(false);
   const [isTogglingVis, setIsTogglingVis] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [editLocationState, setEditLocationState] =
+    useState<SelectedLocationFormState>({
+      locationId: null,
+      name: "",
+      country: "",
+      geographyType: "mountain",
+      visibility: "family",
+      latitude: 0,
+      longitude: 0,
+    });
+  const [editTaggedIds, setEditTaggedIds] = useState<string[]>([]);
 
   const location = locations.find((loc) => loc.id === selectedLocationId);
 
@@ -61,38 +87,119 @@ export function LocationCarousel() {
   const videos = location?.media.filter((m) => m.type === "video") ?? [];
 
   const activeItems = mediaModal.activeTab === "photo" ? photos : videos;
+  const activeCount = activeItems.length;
   const safeIndex =
-    activeItems.length > 0
-      ? Math.min(mediaModal.activeIndex, activeItems.length - 1)
-      : 0;
+    activeCount > 0 ? Math.min(mediaModal.activeIndex, activeCount - 1) : 0;
   const currentItem = activeItems[safeIndex] ?? null;
 
   const handlePrev = useCallback(() => {
-    if (activeItems.length === 0) return;
+    if (activeCount === 0) return;
     setConfirmDeleteMediaId(null);
-    const nextIdx = (safeIndex - 1 + activeItems.length) % activeItems.length;
+    const nextIdx = (safeIndex - 1 + activeCount) % activeCount;
     dispatch(setMediaIndex(nextIdx));
-  }, [activeItems.length, dispatch, safeIndex]);
+  }, [activeCount, dispatch, safeIndex]);
 
   const handleNext = useCallback(() => {
-    if (activeItems.length === 0) return;
+    if (activeCount === 0) return;
     setConfirmDeleteMediaId(null);
-    const nextIdx = (safeIndex + 1) % activeItems.length;
+    const nextIdx = (safeIndex + 1) % activeCount;
     dispatch(setMediaIndex(nextIdx));
-  }, [activeItems.length, dispatch, safeIndex]);
+  }, [activeCount, dispatch, safeIndex]);
 
   useEffect(() => {
-    if (!isLightboxOpen) return;
+    const onFsChange = () => {
+      setIsNativeFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  const closeLightbox = useCallback(() => {
+    setIsLightboxOpen(false);
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
+  const toggleNativeFullscreen = useCallback(async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Browser blocked native fullscreen request; full-viewport modal remains active
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isLightboxOpen && !isEditModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsLightboxOpen(false);
-      else if (e.key === "ArrowLeft") handlePrev();
-      else if (e.key === "ArrowRight") handleNext();
+      if (e.key === "Escape") {
+        closeLightbox();
+        setIsEditModalOpen(false);
+        return;
+      }
+      if (isLightboxOpen) {
+        if (e.key === "ArrowLeft") handlePrev();
+        else if (e.key === "ArrowRight") handleNext();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isLightboxOpen, handlePrev, handleNext]);
+  }, [isLightboxOpen, isEditModalOpen, handlePrev, handleNext, closeLightbox]);
 
   if (!location) return null;
+
+  const openEditModal = () => {
+    setEditLocationState({
+      locationId: location.id,
+      name: location.name,
+      country: location.country,
+      geographyType: location.geographyType,
+      visibility: location.visibility,
+      latitude: location.latitude,
+      longitude: location.longitude,
+    });
+    setEditTaggedIds(location.taggedMembers?.map((m) => m.id) ?? []);
+    setEditError(null);
+    setIsEditModalOpen(true);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editLocationState.name.trim() || !editLocationState.country.trim()) {
+      setEditError("Location name and country are required.");
+      return;
+    }
+
+    setIsSavingEdit(true);
+    setEditError(null);
+    try {
+      const res = await updateLocationPinAction({
+        locationId: location.id,
+        name: editLocationState.name,
+        country: editLocationState.country,
+        geographyType: editLocationState.geographyType,
+        visibility: editLocationState.visibility,
+        latitude: editLocationState.latitude,
+        longitude: editLocationState.longitude,
+        taggedUserIds: editTaggedIds,
+      });
+
+      if (!res.success) {
+        setEditError(res.error);
+        return;
+      }
+
+      dispatch(updateLocationPinState(res.location));
+      setIsEditModalOpen(false);
+      router.refresh();
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
 
   const currentUser = authState.user;
   const isAdmin = currentUser?.role === "admin";
@@ -211,25 +318,38 @@ export function LocationCarousel() {
             </span>
 
             {canManagePin ? (
-              <button
-                type="button"
-                disabled={isDeletingPin}
-                onClick={handleDeletePin}
-                title="Delete entire pin and all media"
-                className={[
-                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition",
-                  confirmDeletePin
-                    ? "border-rose-400 bg-rose-500/30 text-rose-100"
-                    : "border-rose-400/25 bg-rose-500/10 text-rose-300 hover:border-rose-400/50 hover:bg-rose-500/20",
-                ].join(" ")}
-              >
-                {isDeletingPin ? (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                ) : (
-                  <Trash2 className="h-3 w-3" />
-                )}
-                <span>{confirmDeletePin ? "Confirm Pin Delete" : "Delete Pin"}</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={openEditModal}
+                  title="Edit pin location & tag family members"
+                  className="inline-flex items-center gap-1 rounded-full border border-cyan-300/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 transition hover:border-cyan-300/60 hover:bg-cyan-500/20"
+                >
+                  <Pencil className="h-3 w-3" />
+                  <span>Edit Pin</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeletingPin}
+                  onClick={handleDeletePin}
+                  title="Delete entire pin and all media"
+                  className={[
+                    "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition",
+                    confirmDeletePin
+                      ? "border-rose-400 bg-rose-500/30 text-rose-100"
+                      : "border-rose-400/25 bg-rose-500/10 text-rose-300 hover:border-rose-400/50 hover:bg-rose-500/20",
+                  ].join(" ")}
+                >
+                  {isDeletingPin ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3 w-3" />
+                  )}
+                  <span>
+                    {confirmDeletePin ? "Confirm Pin Delete" : "Delete Pin"}
+                  </span>
+                </button>
+              </div>
             ) : null}
           </div>
         </div>
@@ -281,6 +401,23 @@ export function LocationCarousel() {
               <span>Add Media</span>
             </Link>
           </div>
+
+          {location.taggedMembers && location.taggedMembers.length > 0 ? (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400 uppercase">
+                <UserCheck className="h-3 w-3 text-cyan-300" />
+                Tagged:
+              </span>
+              {location.taggedMembers.map((member) => (
+                <span
+                  key={member.id}
+                  className="rounded-full border border-cyan-300/25 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-medium text-cyan-100"
+                >
+                  {member.username}
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         {actionError ? (
@@ -490,14 +627,14 @@ export function LocationCarousel() {
               role="dialog"
               aria-modal="true"
               aria-label={`${location.name} fullscreen viewer`}
-              onClick={() => setIsLightboxOpen(false)}
-              className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/95 p-4 backdrop-blur-xl"
+              onClick={closeLightbox}
+              className="fixed inset-0 z-50 flex h-screen w-screen flex-col justify-between bg-slate-950/98 p-3 backdrop-blur-xl sm:p-5"
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="relative flex max-h-[92vh] w-full max-w-6xl flex-col items-center"
+                className="mx-auto flex h-full w-full max-w-[96vw] flex-col gap-3"
               >
-                <div className="mb-3 flex w-full items-center justify-between gap-3">
+                <div className="flex w-full shrink-0 items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-white">
                       {location.name}, {location.country}
@@ -506,24 +643,50 @@ export function LocationCarousel() {
                       {safeIndex + 1} / {activeItems.length}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsLightboxOpen(false)}
-                    aria-label="Close fullscreen viewer"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
-                  >
-                    <X className="h-4 w-4" />
-                    <span>Close</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void toggleNativeFullscreen()}
+                      aria-label={
+                        isNativeFullscreen
+                          ? "Exit browser fullscreen"
+                          : "Toggle browser fullscreen"
+                      }
+                      title={
+                        isNativeFullscreen
+                          ? "Exit browser fullscreen"
+                          : "Expand to browser fullscreen"
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full border border-cyan-300/30 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25"
+                    >
+                      {isNativeFullscreen ? (
+                        <Minimize2 className="h-3.5 w-3.5" />
+                      ) : (
+                        <Maximize2 className="h-3.5 w-3.5" />
+                      )}
+                      <span className="hidden sm:inline">
+                        {isNativeFullscreen ? "Windowed" : "OS Fullscreen"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={closeLightbox}
+                      aria-label="Close fullscreen viewer"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
+                    >
+                      <X className="h-4 w-4" />
+                      <span>Close</span>
+                    </button>
+                  </div>
                 </div>
 
-                <div className="relative flex max-h-[76vh] w-full items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-black/90 p-2">
+                <div className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-black/95 p-2 sm:p-3">
                   {currentItem.type === "photo" ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={currentItem.url}
                       alt={currentItem.caption || location.name}
-                      className="max-h-[74vh] max-w-full rounded-xl object-contain"
+                      className="h-full w-full select-none rounded-xl object-contain"
                     />
                   ) : (
                     <video
@@ -533,7 +696,7 @@ export function LocationCarousel() {
                       controls
                       autoPlay
                       playsInline
-                      className="max-h-[74vh] max-w-full rounded-xl object-contain"
+                      className="h-full w-full rounded-xl object-contain"
                     />
                   )}
 
@@ -559,7 +722,7 @@ export function LocationCarousel() {
                   ) : null}
                 </div>
 
-                <div className="mt-3 flex w-full items-center justify-between text-xs text-slate-300">
+                <div className="flex w-full shrink-0 items-center justify-between text-xs text-slate-300">
                   <p className="truncate">
                     {currentItem.caption ||
                       `${location.name}, ${location.country}`}
@@ -568,6 +731,88 @@ export function LocationCarousel() {
                     By {currentItem.authorName || "Explorer"}
                   </span>
                 </div>
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
+
+      {/* Edit Pin Modal (Location Search, Coordinates, Terrain, Visibility, & Family Tags) */}
+      {isEditModalOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Edit pin ${location.name}`}
+              onClick={() => setIsEditModalOpen(false)}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xl"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-cyan-300/30 bg-[#060d1f]/95 p-5 shadow-[0_25px_70px_rgba(2,6,23,0.9)] sm:p-6"
+              >
+                <div className="mb-4 flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+                  <div>
+                    <h3 className="text-base font-bold text-white">
+                      Edit Pin Location & Family Tags
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Search a new place on Earth, update terrain or visibility,
+                      and choose which family members can see this pin.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditModalOpen(false)}
+                    aria-label="Close edit pin dialog"
+                    className="rounded-full border border-white/15 bg-white/5 p-1.5 text-slate-300 transition hover:bg-white/15 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <form onSubmit={handleSaveEdit} className="space-y-4">
+                  <LocationPicker
+                    value={editLocationState}
+                    onChange={setEditLocationState}
+                  />
+
+                  <FamilyTagSelector
+                    familyMembers={familyMembers}
+                    ownerId={location.userId ?? currentUser?.id ?? null}
+                    selectedIds={editTaggedIds}
+                    onChange={setEditTaggedIds}
+                    visibility={editLocationState.visibility}
+                  />
+
+                  {editError ? (
+                    <div className="rounded-xl border border-rose-400/35 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+                      {editError}
+                    </div>
+                  ) : null}
+
+                  <div className="flex items-center justify-end gap-2.5 border-t border-white/10 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditModalOpen(false)}
+                      className="rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/5 hover:text-white"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSavingEdit}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-300/45 bg-gradient-to-r from-cyan-500/30 to-indigo-500/30 px-5 py-2 text-xs font-semibold text-white transition hover:border-cyan-300/75 hover:from-cyan-500/45 hover:to-indigo-500/45 disabled:opacity-60"
+                    >
+                      {isSavingEdit ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Save className="h-3.5 w-3.5" />
+                      )}
+                      <span>{isSavingEdit ? "Saving..." : "Save Pin Changes"}</span>
+                    </button>
+                  </div>
+                </form>
               </div>
             </div>,
             document.body

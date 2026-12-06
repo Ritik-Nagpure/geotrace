@@ -9,10 +9,12 @@ import {
   removeMediaFromLocation,
   selectLocation,
   setAuthUser,
+  setFamilyMembers,
   setGroupByMode,
   setLocations,
   setMediaIndex,
   setMediaTab,
+  updateLocationPinState,
   updateLocationVisibilityState,
 } from "../src/store/globeSlice";
 import type { LocationWithMediaDTO } from "../src/types/geoorbit";
@@ -187,5 +189,57 @@ describe("globeSlice Redux state", () => {
     assert.equal(store.getState().globe.locations.length, 1);
     assert.equal(store.getState().globe.selectedLocationId, null);
     assert.equal(store.getState().globe.cameraState.isZoomed, false);
+  });
+
+  it("updates edited pin coordinates, family tags, and moves camera when zoomed", () => {
+    const store = makeStore();
+    store.dispatch(setLocations(SAMPLE_LOCATIONS));
+    store.dispatch(
+      setFamilyMembers([
+        {
+          id: "member-1",
+          email: "member@example.com",
+          username: "Member",
+          avatarUrl: null,
+          role: "member",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      ])
+    );
+    store.dispatch(
+      selectLocation({
+        locationId: SAMPLE_LOCATIONS[0].id,
+        lat: SAMPLE_LOCATIONS[0].latitude,
+        lng: SAMPLE_LOCATIONS[0].longitude,
+      })
+    );
+
+    store.dispatch(
+      updateLocationPinState({
+        ...SAMPLE_LOCATIONS[0],
+        name: "Berlin",
+        country: "Germany",
+        geographyType: "urban",
+        latitude: 52.52,
+        longitude: 13.405,
+        taggedMembers: [
+          {
+            id: "member-1",
+            email: "member@example.com",
+            username: "Member",
+            avatarUrl: null,
+          },
+        ],
+      })
+    );
+
+    const state = store.getState().globe;
+    assert.equal(state.familyMembers.length, 1);
+    assert.equal(state.locations[0].name, "Berlin");
+    assert.equal(state.locations[0].country, "Germany");
+    assert.equal(state.locations[0].taggedMembers?.[0]?.id, "member-1");
+    assert.equal(state.cameraState.lat, 52.52);
+    assert.equal(state.cameraState.lng, 13.405);
+    assert.equal(state.cameraState.isTransitioning, true);
   });
 });

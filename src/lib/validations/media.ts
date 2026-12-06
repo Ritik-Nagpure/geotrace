@@ -49,6 +49,7 @@ const mediaUrlSchema = z
 
 export const createMediaPinSchema = locationInputSchema.extend({
   locationId: z.string().uuid().optional().nullable(),
+  taggedUserIds: z.array(z.string().uuid()).max(50).optional().default([]),
   type: z.enum(MEDIA_TYPES),
   url: mediaUrlSchema,
   thumbnailUrl: mediaUrlSchema.optional().nullable(),
@@ -58,6 +59,11 @@ export const createMediaPinSchema = locationInputSchema.extend({
     .max(240, "Caption cannot exceed 240 characters")
     .optional()
     .nullable(),
+});
+
+export const updateLocationPinSchema = locationInputSchema.extend({
+  locationId: z.string().uuid(),
+  taggedUserIds: z.array(z.string().uuid()).max(50).optional().default([]),
 });
 
 export const signedUploadRequestSchema = z.object({
@@ -99,6 +105,7 @@ export const addFamilyMemberSchema = z.object({
 
 export type LocationInput = z.infer<typeof locationInputSchema>;
 export type CreateMediaPinInput = z.infer<typeof createMediaPinSchema>;
+export type UpdateLocationPinInput = z.infer<typeof updateLocationPinSchema>;
 export type SignedUploadRequestInput = z.infer<typeof signedUploadRequestSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type SignupInput = z.infer<typeof signupSchema>;

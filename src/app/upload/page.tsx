@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { getFamilyForUser } from "@/db/queries/family";
 import {
   getLocationByIdWithMedia,
   getLocationsWithMedia,
@@ -19,9 +20,10 @@ export default async function UploadPage({ searchParams }: UploadPageProps) {
   }
 
   const params = await searchParams;
-  const [prefilledLocation, existingLocations] = await Promise.all([
+  const [prefilledLocation, existingLocations, family] = await Promise.all([
     params.locationId ? getLocationByIdWithMedia(params.locationId, user) : null,
     getLocationsWithMedia(user),
+    getFamilyForUser(user.id),
   ]);
 
   return (
@@ -29,6 +31,7 @@ export default async function UploadPage({ searchParams }: UploadPageProps) {
       userId={user.id}
       prefilledLocation={prefilledLocation}
       existingLocations={existingLocations}
+      familyMembers={family?.members ?? []}
     />
   );
 }

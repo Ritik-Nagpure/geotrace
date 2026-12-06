@@ -39,6 +39,13 @@ export interface MediaItemDTO {
   authorName?: string;
 }
 
+export interface TaggedUserDTO {
+  id: string;
+  username: string;
+  email: string;
+  avatarUrl: string | null;
+}
+
 export interface LocationWithMediaDTO {
   id: string;
   userId: string | null;
@@ -54,6 +61,7 @@ export interface LocationWithMediaDTO {
   videoCount: number;
   previewUrl: string | null;
   media: MediaItemDTO[];
+  taggedMembers?: TaggedUserDTO[];
 }
 
 export interface FeaturedClusterCardDTO {
@@ -69,4 +77,19 @@ export interface FeaturedClusterCardDTO {
   rotation: number;
   offsetX: number;
   offsetY: number;
+}
+
+export type AppLogLevel = "debug" | "info" | "warn" | "error";
+
+export interface AppLogDTO {
+  id: string;
+  level: AppLogLevel;
+  event: string;
+  message: string;
+  requestId: string | null;
+  userId: string | null;
+  route: string | null;
+  durationMs: number | null;
+  meta: Record<string, unknown> | null;
+  createdAt: string;
 }

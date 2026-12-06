@@ -8,6 +8,7 @@ import {
 } from "@/db/queries/family";
 import { upsertUserProfile } from "@/db/queries/users";
 import { getServerSessionUser } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import {
   addFamilyMemberSchema,
   type AddFamilyMemberInput,
@@ -42,8 +43,18 @@ export async function createFamilyAction(familyName: string) {
 
     revalidatePath("/family");
     revalidatePath("/");
+    logger.info("family.created", "Created family space for admin", {
+      userId: user.id,
+      route: "action:createFamilyAction",
+      meta: { familyId: family.id },
+    });
     return { success: true as const, familyId: family.id };
   } catch (err) {
+    logger.error("family.create_failed", "Failed to create family", {
+      userId: user.id,
+      route: "action:createFamilyAction",
+      error: err,
+    });
     return {
       success: false as const,
       error: err instanceof Error ? err.message : "Could not create family.",
@@ -80,8 +91,18 @@ export async function addFamilyMemberAction(rawInput: AddFamilyMemberInput) {
     });
 
     revalidatePath("/family");
+    logger.info("family.member_added", "Admin added family member", {
+      userId: user.id,
+      route: "action:addFamilyMemberAction",
+      meta: { familyId: user.familyId },
+    });
     return { success: true as const };
   } catch (err) {
+    logger.warn("family.member_add_failed", "Failed to add family member", {
+      userId: user.id,
+      route: "action:addFamilyMemberAction",
+      error: err,
+    });
     return {
       success: false as const,
       error:
@@ -107,8 +128,19 @@ export async function removeFamilyMemberAction(memberId: string) {
     });
 
     revalidatePath("/family");
+    logger.info("family.member_removed", "Admin removed family member", {
+      userId: user.id,
+      route: "action:removeFamilyMemberAction",
+      meta: { familyId: user.familyId, removedMemberId: memberId },
+    });
     return { success: true as const };
   } catch (err) {
+    logger.warn("family.member_remove_denied", "Failed removing family member", {
+      userId: user.id,
+      route: "action:removeFamilyMemberAction",
+      meta: { memberId },
+      error: err,
+    });
     return {
       success: false as const,
       error:

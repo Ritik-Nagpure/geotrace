@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { extractRequestLogContext, logger } from "@/lib/logger";
 
 const NOMINATIM_HEADERS = {
   "User-Agent": "WanderVault/1.0 (https://github.com/Ritik-Nagpure/geotrace)",
@@ -6,6 +7,7 @@ const NOMINATIM_HEADERS = {
 };
 
 export async function GET(request: Request) {
+  const reqCtx = extractRequestLogContext(request);
   const { searchParams } = new URL(request.url);
   const query = searchParams.get("q")?.trim();
   const lat = searchParams.get("lat");
@@ -21,6 +23,10 @@ export async function GET(request: Request) {
       );
 
       if (!upstream.ok) {
+        logger.warn("geocode.upstream_error", "Nominatim search returned non-2xx", {
+          ...reqCtx,
+          meta: { status: upstream.status, query },
+        });
         return NextResponse.json(
           { error: "Location search service unavailable." },
           { status: upstream.status }
@@ -40,6 +46,10 @@ export async function GET(request: Request) {
       );
 
       if (!upstream.ok) {
+        logger.warn("geocode.reverse_upstream_error", "Nominatim reverse geocode returned non-2xx", {
+          ...reqCtx,
+          meta: { status: upstream.status },
+        });
         return NextResponse.json(
           { error: "Reverse geocoding failed." },
           { status: upstream.status }
@@ -55,7 +65,10 @@ export async function GET(request: Request) {
       { status: 400 }
     );
   } catch (err) {
-    console.error("Geocode proxy error:", err);
+    logger.error("geocode.proxy_error", "Unable to reach OpenStreetMap service", {
+      ...reqCtx,
+      error: err,
+    });
     return NextResponse.json(
       { error: "Unable to reach OpenStreetMap geocoding service." },
       { status: 502 }

@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm";
 import { db, isDatabaseConfigured } from "@/db";
 import { ensureDatabaseSchema } from "@/db/ensure-schema";
 import { users } from "@/db/schema";
+import { e2eGetUserById, isE2EMockActive } from "./e2e-store";
 import { isSupabaseConfigured } from "./supabase/client";
 import { createSupabaseServerClient } from "./supabase/server";
 import type { AuthUserSummary, UserRole } from "@/types/geoorbit";
@@ -128,6 +129,18 @@ export function verifySessionToken(token: string): AuthUserSummary | null {
 async function hydrateUserRoleAndFamily(
   user: AuthUserSummary
 ): Promise<AuthUserSummary> {
+  if (isE2EMockActive()) {
+    const row = e2eGetUserById(user.id);
+    if (!row) return user;
+    return {
+      ...user,
+      username: row.username || user.username,
+      avatarUrl: row.avatarUrl ?? user.avatarUrl,
+      role: row.role,
+      familyId: row.familyId ?? null,
+    };
+  }
+
   if (!isDatabaseConfigured()) {
     return user;
   }

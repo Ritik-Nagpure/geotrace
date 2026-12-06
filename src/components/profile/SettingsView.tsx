@@ -8,6 +8,7 @@ import {
   KeyRound,
   Loader2,
   Shield,
+  Terminal,
   User,
   Users,
 } from "lucide-react";
@@ -188,6 +189,30 @@ export function SettingsView({ currentUser }: SettingsViewProps) {
               Open Family Section
             </Link>
           </div>
+
+          {currentUser.role === "admin" ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-300/20 bg-indigo-500/5 p-5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-300/30 bg-indigo-500/15 text-indigo-300">
+                  <Terminal className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    Centralized Production Logs
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Inspect structured auth, API, upload, and runtime error logs.
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/logs"
+                className="rounded-xl border border-indigo-300/35 bg-indigo-500/15 px-4 py-2 text-xs font-semibold text-indigo-100 transition hover:bg-indigo-500/25"
+              >
+                Open Production Logs
+              </Link>
+            </div>
+          ) : null}
 
           {/* Password Change */}
           <form

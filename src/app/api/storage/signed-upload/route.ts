@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSessionUser } from "@/lib/auth";
+import { extractRequestLogContext, logger } from "@/lib/logger";
 import {
   buildStorageObjectPath,
   inferMediaTypeFromMime,
@@ -10,10 +11,12 @@ import { createSignedMediaUploadUrl } from "@/lib/storage.server";
 import { signedUploadRequestSchema } from "@/lib/validations/media";
 
 export async function POST(request: Request) {
+  const reqCtx = extractRequestLogContext(request);
   try {
     const user = await getServerSessionUser();
 
     if (!user) {
+      logger.warn("media.signed_upload.unauthorized", "Unauthenticated signed-upload rejected", reqCtx);
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -43,6 +46,11 @@ export async function POST(request: Request) {
     const maxBytes =
       mediaType === "photo" ? MAX_IMAGE_SIZE_BYTES : MAX_VIDEO_SIZE_BYTES;
     if (fileSize > maxBytes) {
+      logger.warn("media.signed_upload.rejected", "Rejected oversized signed-upload request", {
+        ...reqCtx,
+        userId: user.id,
+        meta: { mediaType, fileSize, maxBytes },
+      });
       return NextResponse.json(
         {
           error:
@@ -62,7 +70,10 @@ export async function POST(request: Request) {
       mediaType,
     });
   } catch (error) {
-    console.error("Signed upload URL error:", error);
+    logger.warn("media.signed_upload.fallback", "Signed upload unavailable, client will use fallback upload", {
+      ...reqCtx,
+      error,
+    });
     return NextResponse.json(
       {
         error:

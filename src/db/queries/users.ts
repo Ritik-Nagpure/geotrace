@@ -2,6 +2,11 @@ import { eq } from "drizzle-orm";
 import { db, isDatabaseConfigured } from "@/db";
 import { ensureDatabaseSchema } from "@/db/ensure-schema";
 import { users } from "@/db/schema";
+import {
+  e2eGetUserById,
+  e2eUpsertUserProfile,
+  isE2EMockActive,
+} from "@/lib/e2e-store";
 import type { UserRole } from "@/types/geoorbit";
 
 export async function upsertUserProfile(input: {
@@ -12,6 +17,10 @@ export async function upsertUserProfile(input: {
   role?: UserRole;
   familyId?: string | null;
 }) {
+  if (isE2EMockActive()) {
+    return e2eUpsertUserProfile(input);
+  }
+
   if (!isDatabaseConfigured()) {
     return null;
   }
@@ -60,6 +69,10 @@ export async function upsertUserProfile(input: {
 }
 
 export async function getUserById(id: string) {
+  if (isE2EMockActive()) {
+    return e2eGetUserById(id);
+  }
+
   if (!isDatabaseConfigured()) {
     return null;
   }

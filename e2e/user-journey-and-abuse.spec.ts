@@ -108,13 +108,14 @@ test.describe.serial("WanderVault full user journey & security abuse E2E", () =>
       .click();
 
     await page.getByRole("button", { name: /Pin 2 Items to Globe/i }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/$/, { timeout: 25_000 });
 
-    // Open pin in sidebar -> carousel opens cleanly
+    // Open pin in sidebar -> carousel opens cleanly with NO delete controls while Earth is visible
     await page.getByRole("button", { name: /Brazilia/i }).first().click();
 
     await expect(page.getByRole("heading", { name: "Brazilia" })).toBeVisible();
     await expect(page.getByText("Photos (2)")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Delete/i })).toHaveCount(0);
     await expect(
       page.getByText(TEST_USERS.taggedMember.username).first()
     ).toBeVisible();
@@ -190,13 +191,22 @@ test.describe.serial("WanderVault full user journey & security abuse E2E", () =>
     });
     expect(unauthUpload.status()).toBe(401);
 
-    // 2. Tagged family member CAN see Berlin, CANNOT edit or delete admin's pin
+    // 2. Tagged family member CAN see Berlin, CANNOT edit or delete admin's pin or media on gallery
     await loginViaUi(page, TEST_USERS.taggedMember.email);
     await expect(page.getByRole("button", { name: /Berlin/i }).first()).toBeVisible();
     await page.getByRole("button", { name: /Berlin/i }).first().click();
     await expect(page.getByRole("heading", { name: "Berlin" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Edit Pin/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Delete/i })).toHaveCount(0);
+
+    // Clicking location name opens dedicated /location/[id] gallery where tagged member still cannot delete pin
+    await page.getByRole("link", { name: /Berlin/i }).click();
+    await expect(page).toHaveURL(/\/location\//, { timeout: 30_000 });
+    const taggedBerlinUrl = page.url();
+    await expect(page.getByRole("button", { name: /Edit Pin/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Delete Pin/i })).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to Earth" }).click();
+    await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
 
     // Abuse 3: Malicious HTML/XSS payload upload & oversized signed-upload attempt
     const evilUpload = await page.request.post("/api/media/upload", {
@@ -224,7 +234,6 @@ test.describe.serial("WanderVault full user journey & security abuse E2E", () =>
     );
     expect(traversalCheck.status()).toBe(404);
 
-    await page.getByRole("button", { name: "Back to Orbit" }).click();
     await logoutViaUi(page);
 
     // 3. Untagged family member CANNOT see Berlin
@@ -233,9 +242,13 @@ test.describe.serial("WanderVault full user journey & security abuse E2E", () =>
     await expect(page.getByRole("button", { name: /Berlin/i })).toHaveCount(0);
     await logoutViaUi(page);
 
-    // 4. Outsider CANNOT see Berlin, admin's family, or production logs
+    // 4. Outsider CANNOT see Berlin, direct /location/[id] IDOR URL, admin's family, or production logs
     await loginViaUi(page, TEST_USERS.outsider.email);
     await expect(page.getByText(/No pinned photos yet/i)).toBeVisible();
+    await page.goto(taggedBerlinUrl);
+    await expect(
+      page.getByRole("heading", { name: "Location Not Found" })
+    ).toBeVisible();
     await page.goto("/family");
     await expect(
       page.getByText("Create Your Family (Become Admin)")
@@ -249,13 +262,16 @@ test.describe.serial("WanderVault full user journey & security abuse E2E", () =>
     ).toBeVisible();
   });
 
-  test("lets pin owner toggle Private visibility, delete individual media, and delete the pin", async ({
+  test("lets pin owner toggle Private, open blurred-space /location/[id] gallery, jump, edit caption, delete media, and delete pin", async ({
     page,
   }) => {
     await loginViaUi(page, TEST_USERS.admin.email);
 
     await page.getByRole("button", { name: /Berlin/i }).first().click();
     await expect(page.getByRole("heading", { name: "Berlin" })).toBeVisible();
+
+    // Ensure zero delete buttons exist while Earth is visible
+    await expect(page.getByRole("button", { name: /Delete/i })).toHaveCount(0);
 
     // Toggle Family -> Private
     await page.getByRole("button", { name: "Family", exact: true }).click();
@@ -269,19 +285,40 @@ test.describe.serial("WanderVault full user journey & security abuse E2E", () =>
     await expect(page.getByText(/No pinned photos yet/i)).toBeVisible();
     await logoutViaUi(page);
 
-    // Log back in as Admin, delete one photo, then delete the whole pin
+    // Log back in as Admin, click location name -> open dedicated blurred-space /location/[id] gallery
     await loginViaUi(page, TEST_USERS.admin.email);
     await page.getByRole("button", { name: /Berlin/i }).first().click();
+    await page.getByRole("link", { name: /Berlin/i }).click();
+    await expect(page).toHaveURL(/\/location\//, { timeout: 30_000 });
+
+    await expect(page.getByRole("heading", { name: "Berlin" })).toBeVisible();
     await expect(page.getByText("Photos (2)")).toBeVisible();
 
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
-    await page.getByRole("button", { name: "Confirm Delete", exact: true }).click();
+    // Test Jump-to-# input
+    await page
+      .getByLabel("Jump to photo or video number")
+      .fill("2");
+    await page.getByRole("button", { name: "Jump", exact: true }).click();
+    await expect(page.locator('[data-media-index="2"]')).toBeVisible();
+
+    // Test Edit Caption on #1
+    await page.getByRole("button", { name: "Edit item 1" }).click();
+    await page
+      .getByLabel("Edit media caption")
+      .fill("Edited Berlin evening");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Edited Berlin evening")).toBeVisible();
+
+    // Delete item #1, then delete entire pin cleanly from gallery page
+    await page.getByRole("button", { name: "Delete item 1" }).click();
+    await page.getByRole("button", { name: "Confirm delete item 1" }).click();
     await expect(page.getByText("Photos (1)")).toBeVisible();
 
     await page.getByRole("button", { name: "Delete Pin", exact: true }).click();
     await page
       .getByRole("button", { name: "Confirm Pin Delete", exact: true })
       .click();
+    await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
     await expect(page.getByRole("button", { name: /Berlin/i })).toHaveCount(0);
 
     // Inspect centralized production logs as Admin and verify audit events & API filtering

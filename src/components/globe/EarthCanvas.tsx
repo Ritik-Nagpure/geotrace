@@ -11,6 +11,7 @@ import {
 } from "@/store/globeSlice";
 import {
   clampLatitude,
+  computeMarkerScale,
   normalizeLongitude,
   projectPoint,
   shortestLongitudeDelta,
@@ -397,11 +398,8 @@ export const EarthCanvas = memo(function EarthCanvas() {
       }
 
       const locs = locationsRef.current;
-      // Scale pins proportionally with zoom, clamping to a clean specific size (0.52) when completely zoomed out
-      const basePinScale = Math.max(
-        0.52,
-        Math.min(1.45, 0.52 + ((s.zoom - MIN_ZOOM) / (MAX_ZOOM - MIN_ZOOM)) * 0.93)
-      );
+      // Downsize markers when zoomed in close, and reverse (expand) when zoomed out
+      const basePinScale = computeMarkerScale(s.zoom, MIN_ZOOM, MAX_ZOOM);
 
       for (let i = 0; i < locs.length; i++) {
         const loc = locs[i];
@@ -690,7 +688,12 @@ export const EarthCanvas = memo(function EarthCanvas() {
           {locations.map((loc) => {
             const meta = getGeographyMeta(loc.geographyType);
             const isSelected = loc.id === selectedLocationId;
-            const pinColor = isSelected ? "#67e8f9" : meta.accentColor;
+            const pinColor = meta.accentColor;
+            const strokeColor = isSelected ? "#67e8f9" : meta.strokeColor;
+            const innerDotFill =
+              loc.geographyType === "mountain" || loc.geographyType === "desert"
+                ? "#0f172a"
+                : "#020612";
 
             return (
               <g
@@ -713,19 +716,19 @@ export const EarthCanvas = memo(function EarthCanvas() {
                   data-pin="true"
                   cx={0}
                   cy={0}
-                  r={isSelected ? 8 : 5.5}
-                  fill={pinColor}
-                  opacity={isSelected ? 0.35 : 0.22}
+                  r={isSelected ? 9 : 5.5}
+                  fill={isSelected ? "#67e8f9" : pinColor}
+                  opacity={isSelected ? 0.45 : 0.28}
                 >
                   <animate
                     attributeName="r"
-                    values={isSelected ? "4;11;4" : "3;7.5;3"}
+                    values={isSelected ? "4.5;12;4.5" : "3;7.5;3"}
                     dur={isSelected ? "1.6s" : "2.4s"}
                     repeatCount="indefinite"
                   />
                   <animate
                     attributeName="opacity"
-                    values="0.48;0.06;0.48"
+                    values="0.52;0.08;0.52"
                     dur={isSelected ? "1.6s" : "2.4s"}
                     repeatCount="indefinite"
                   />
@@ -736,8 +739,8 @@ export const EarthCanvas = memo(function EarthCanvas() {
                   data-pin="true"
                   d="M 0 0 C -3.8 -5.4 -8.2 -9.4 -8.2 -14.2 A 8.2 8.2 0 1 1 8.2 -14.2 C 8.2 -9.4 3.8 -5.4 0 0 Z"
                   fill={pinColor}
-                  stroke="#f8fafc"
-                  strokeWidth="1.25"
+                  stroke={strokeColor}
+                  strokeWidth={isSelected ? "1.7" : "1.25"}
                   strokeLinejoin="round"
                 />
                 <circle
@@ -745,8 +748,8 @@ export const EarthCanvas = memo(function EarthCanvas() {
                   cx={0}
                   cy={-14.2}
                   r={3.1}
-                  fill="#020612"
-                  stroke="#f8fafc"
+                  fill={innerDotFill}
+                  stroke={strokeColor}
                   strokeWidth="0.9"
                 />
               </g>

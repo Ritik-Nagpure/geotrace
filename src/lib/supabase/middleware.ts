@@ -45,7 +45,8 @@ export async function updateSession(request: NextRequest) {
     request.nextUrl.pathname.startsWith("/family") ||
     request.nextUrl.pathname.startsWith("/profile") ||
     request.nextUrl.pathname.startsWith("/settings") ||
-    request.nextUrl.pathname.startsWith("/logs");
+    request.nextUrl.pathname.startsWith("/logs") ||
+    request.nextUrl.pathname.startsWith("/location");
   const hasLocalSession = Boolean(request.cookies.get("wv_session")?.value);
 
   // Allow protected route immediately if signed in via local JWT session cookie

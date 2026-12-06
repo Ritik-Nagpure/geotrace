@@ -3,7 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { ensureDatabaseSchema } from "@/db/ensure-schema";
 import { findOrCreateLocation, syncLocationTags } from "@/db/queries/locations";
-import { createMediaRecord, deleteMediaRecord } from "@/db/queries/media";
+import {
+  createMediaRecord,
+  deleteMediaRecord,
+  updateMediaCaptionRecord,
+} from "@/db/queries/media";
 import { upsertUserProfile } from "@/db/queries/users";
 import { getServerSessionUser } from "@/lib/auth";
 import { logger } from "@/lib/logger";
@@ -124,6 +128,7 @@ export async function deleteMediaPinAction(mediaId: string) {
     }
 
     revalidatePath("/");
+    revalidatePath(`/location/${deleted.locationId}`);
     logger.info("media.pin.deleted", "Deleted media item", {
       userId: user.id,
       route: "action:deleteMediaPinAction",
@@ -141,6 +146,64 @@ export async function deleteMediaPinAction(mediaId: string) {
       success: false as const,
       error:
         err instanceof Error ? err.message : "Failed to delete media item.",
+    };
+  }
+}
+
+export async function updateMediaCaptionAction(input: {
+  mediaId: string;
+  caption: string;
+}) {
+  const user = await getServerSessionUser();
+  if (!user) {
+    return { success: false as const, error: "Unauthorized" };
+  }
+
+  const trimmed = input.caption.trim();
+  if (trimmed.length > 240) {
+    return {
+      success: false as const,
+      error: "Caption cannot exceed 240 characters.",
+    };
+  }
+
+  try {
+    await ensureDatabaseSchema();
+    const updated = await updateMediaCaptionRecord({
+      mediaId: input.mediaId,
+      actorUserId: user.id,
+      isAdmin: user.role === "admin",
+      caption: trimmed || null,
+    });
+
+    if (!updated) {
+      return { success: false as const, error: "Media item not found" };
+    }
+
+    revalidatePath("/");
+    revalidatePath(`/location/${updated.locationId}`);
+    logger.info("media.pin.caption_updated", "Updated media caption", {
+      userId: user.id,
+      route: "action:updateMediaCaptionAction",
+      meta: { mediaId: input.mediaId, locationId: updated.locationId },
+    });
+
+    return {
+      success: true as const,
+      caption: updated.caption,
+      locationId: updated.locationId,
+    };
+  } catch (err) {
+    logger.warn("media.pin.caption_denied", "Failed to update media caption", {
+      userId: user.id,
+      route: "action:updateMediaCaptionAction",
+      meta: { mediaId: input.mediaId },
+      error: err,
+    });
+    return {
+      success: false as const,
+      error:
+        err instanceof Error ? err.message : "Failed to update media caption.",
     };
   }
 }

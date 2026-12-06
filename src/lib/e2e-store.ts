@@ -851,6 +851,30 @@ export function e2eDeleteMediaRecord(params: {
   return item;
 }
 
+export function e2eUpdateMediaCaption(params: {
+  mediaId: string;
+  actorUserId: string;
+  isAdmin: boolean;
+  caption: string | null;
+}) {
+  const state = readState();
+  const item = state.media.find((m) => m.id === params.mediaId);
+  if (!item) return null;
+  const loc = state.locations.find((l) => l.id === item.locationId);
+
+  const canEdit =
+    item.userId === params.actorUserId ||
+    loc?.userId === params.actorUserId ||
+    params.isAdmin;
+  if (!canEdit) {
+    throw new Error("You do not have permission to edit this media item.");
+  }
+
+  item.caption = params.caption;
+  writeState(state);
+  return item;
+}
+
 export function e2eAppendAppLog(entry: Omit<AppLogDTO, "id">): AppLogDTO {
   const state = readState();
   const created: AppLogDTO = {

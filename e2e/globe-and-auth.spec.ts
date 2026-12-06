@@ -65,6 +65,7 @@ test.describe("WanderVault E2E flows", () => {
       "/settings",
       "/family",
       "/logs",
+      "/location/10000000-0000-4000-8000-000000000001",
     ]) {
       await page.goto(protectedRoute);
       await expect(page).toHaveURL(/\/login/);

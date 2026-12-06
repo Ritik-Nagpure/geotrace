@@ -62,6 +62,7 @@ export async function deleteLocationPinAction(locationId: string) {
     }
 
     revalidatePath("/");
+    revalidatePath(`/location/${locationId}`);
     logger.info("location.pin.deleted", "Deleted location pin", {
       userId: user.id,
       route: "action:deleteLocationPinAction",
@@ -104,6 +105,7 @@ export async function updateLocationVisibilityAction(
     }
 
     revalidatePath("/");
+    revalidatePath(`/location/${locationId}`);
     logger.info("location.visibility.updated", "Updated pin visibility", {
       userId: user.id,
       route: "action:updateLocationVisibilityAction",
@@ -162,6 +164,7 @@ export async function updateLocationPinAction(
     revalidatePath("/");
     revalidatePath("/profile");
     revalidatePath("/upload");
+    revalidatePath(`/location/${updated.id}`);
     logger.info("location.pin.updated", "Updated pin coordinates/metadata/tags", {
       userId: user.id,
       route: "action:updateLocationPinAction",

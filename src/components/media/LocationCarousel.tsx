@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Compass,
   Film,
+  LayoutGrid,
   Loader2,
   Lock,
   Maximize2,
@@ -19,7 +20,6 @@ import {
   Pencil,
   Plus,
   Save,
-  Trash2,
   User,
   UserCheck,
   Users,
@@ -36,16 +36,12 @@ import { FamilyTagSelector } from "@/components/upload/FamilyTagSelector";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   backToOrbit,
-  removeLocation,
-  removeMediaFromLocation,
   setMediaIndex,
   setMediaTab,
   updateLocationPinState,
   updateLocationVisibilityState,
 } from "@/store/globeSlice";
-import { deleteMediaPinAction } from "@/actions/media";
 import {
-  deleteLocationPinAction,
   updateLocationPinAction,
   updateLocationVisibilityAction,
 } from "@/actions/locations";
@@ -56,12 +52,6 @@ export function LocationCarousel() {
   const { locations, familyMembers, selectedLocationId, mediaModal, authState } =
     useAppSelector((state) => state.globe);
 
-  const [confirmDeleteMediaId, setConfirmDeleteMediaId] = useState<
-    string | null
-  >(null);
-  const [confirmDeletePin, setConfirmDeletePin] = useState(false);
-  const [isDeletingMedia, setIsDeletingMedia] = useState(false);
-  const [isDeletingPin, setIsDeletingPin] = useState(false);
   const [isTogglingVis, setIsTogglingVis] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
@@ -94,14 +84,12 @@ export function LocationCarousel() {
 
   const handlePrev = useCallback(() => {
     if (activeCount === 0) return;
-    setConfirmDeleteMediaId(null);
     const nextIdx = (safeIndex - 1 + activeCount) % activeCount;
     dispatch(setMediaIndex(nextIdx));
   }, [activeCount, dispatch, safeIndex]);
 
   const handleNext = useCallback(() => {
     if (activeCount === 0) return;
-    setConfirmDeleteMediaId(null);
     const nextIdx = (safeIndex + 1) % activeCount;
     dispatch(setMediaIndex(nextIdx));
   }, [activeCount, dispatch, safeIndex]);
@@ -210,63 +198,8 @@ export function LocationCarousel() {
       (location.userId === null &&
         location.media.some((m) => m.userId === currentUser?.id)));
 
-  const canDeleteCurrentMedia =
-    Boolean(currentItem && currentUser) &&
-    (canManagePin || currentItem?.userId === currentUser?.id);
-
   const uploadLocationHref = `/upload?locationId=${encodeURIComponent(location.id)}`;
-
-  const handleDeleteCurrentMedia = async () => {
-    if (!currentItem) return;
-    if (confirmDeleteMediaId !== currentItem.id) {
-      setConfirmDeleteMediaId(currentItem.id);
-      setActionError(null);
-      return;
-    }
-
-    setIsDeletingMedia(true);
-    setActionError(null);
-    try {
-      const res = await deleteMediaPinAction(currentItem.id);
-      if (!res.success) {
-        setActionError(res.error);
-        return;
-      }
-      dispatch(
-        removeMediaFromLocation({
-          locationId: location.id,
-          mediaId: currentItem.id,
-        })
-      );
-      setConfirmDeleteMediaId(null);
-      router.refresh();
-    } finally {
-      setIsDeletingMedia(false);
-    }
-  };
-
-  const handleDeletePin = async () => {
-    if (!confirmDeletePin) {
-      setConfirmDeletePin(true);
-      setActionError(null);
-      return;
-    }
-
-    setIsDeletingPin(true);
-    setActionError(null);
-    try {
-      const res = await deleteLocationPinAction(location.id);
-      if (!res.success) {
-        setActionError(res.error);
-        return;
-      }
-      dispatch(removeLocation(location.id));
-      setConfirmDeletePin(false);
-      router.refresh();
-    } finally {
-      setIsDeletingPin(false);
-    }
-  };
+  const locationGalleryHref = `/location/${encodeURIComponent(location.id)}`;
 
   const handleToggleVisibility = async () => {
     if (!canManagePin || isTogglingVis) return;
@@ -318,48 +251,35 @@ export function LocationCarousel() {
             </span>
 
             {canManagePin ? (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={openEditModal}
-                  title="Edit pin location & tag family members"
-                  className="inline-flex items-center gap-1 rounded-full border border-cyan-300/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 transition hover:border-cyan-300/60 hover:bg-cyan-500/20"
-                >
-                  <Pencil className="h-3 w-3" />
-                  <span>Edit Pin</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isDeletingPin}
-                  onClick={handleDeletePin}
-                  title="Delete entire pin and all media"
-                  className={[
-                    "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition",
-                    confirmDeletePin
-                      ? "border-rose-400 bg-rose-500/30 text-rose-100"
-                      : "border-rose-400/25 bg-rose-500/10 text-rose-300 hover:border-rose-400/50 hover:bg-rose-500/20",
-                  ].join(" ")}
-                >
-                  {isDeletingPin ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Trash2 className="h-3 w-3" />
-                  )}
-                  <span>
-                    {confirmDeletePin ? "Confirm Pin Delete" : "Delete Pin"}
-                  </span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={openEditModal}
+                title="Edit pin location & tag family members"
+                className="inline-flex items-center gap-1 rounded-full border border-cyan-300/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 transition hover:border-cyan-300/60 hover:bg-cyan-500/20"
+              >
+                <Pencil className="h-3 w-3" />
+                <span>Edit Pin</span>
+              </button>
             ) : null}
           </div>
         </div>
 
-        {/* Location Header + Visibility Badge */}
+        {/* Location Header (click name to open full blurred-space gallery) + Visibility Badge */}
         <div className="mb-4">
           <div className="flex items-start justify-between gap-2">
-            <h2 className="text-lg font-bold tracking-tight text-white">
-              {location.name}
-            </h2>
+            <Link
+              href={locationGalleryHref}
+              title={`Open all photos & videos at ${location.name}`}
+              className="group inline-flex min-w-0 items-center gap-2 text-left transition hover:text-cyan-300"
+            >
+              <h2 className="truncate text-lg font-bold tracking-tight text-white transition group-hover:text-cyan-300">
+                {location.name}
+              </h2>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-cyan-200 transition group-hover:border-cyan-300/50 group-hover:bg-cyan-500/15">
+                <LayoutGrid className="h-2.5 w-2.5" />
+                <span>All ({location.mediaCount})</span>
+              </span>
+            </Link>
             <button
               type="button"
               disabled={!canManagePin || isTogglingVis}
@@ -430,10 +350,7 @@ export function LocationCarousel() {
         <div className="mb-4 grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-slate-900/70 p-1">
           <button
             type="button"
-            onClick={() => {
-              setConfirmDeleteMediaId(null);
-              dispatch(setMediaTab("photo"));
-            }}
+            onClick={() => dispatch(setMediaTab("photo"))}
             className={[
               "flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold transition",
               mediaModal.activeTab === "photo"
@@ -446,10 +363,7 @@ export function LocationCarousel() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              setConfirmDeleteMediaId(null);
-              dispatch(setMediaTab("video"));
-            }}
+            onClick={() => dispatch(setMediaTab("video"))}
             className={[
               "flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold transition",
               mediaModal.activeTab === "video"
@@ -490,32 +404,6 @@ export function LocationCarousel() {
                 <Maximize2 className="h-3 w-3" />
                 <span>Full Screen</span>
               </button>
-
-              {canDeleteCurrentMedia ? (
-                <button
-                  type="button"
-                  disabled={isDeletingMedia}
-                  onClick={handleDeleteCurrentMedia}
-                  title="Delete this photo/video"
-                  className={[
-                    "absolute right-2.5 top-2.5 z-20 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md transition",
-                    confirmDeleteMediaId === currentItem.id
-                      ? "border-rose-400 bg-rose-600/85 text-white"
-                      : "border-white/20 bg-slate-950/75 text-rose-200 hover:border-rose-400/60 hover:bg-rose-500/35 hover:text-white",
-                  ].join(" ")}
-                >
-                  {isDeletingMedia ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Trash2 className="h-3 w-3" />
-                  )}
-                  <span>
-                    {confirmDeleteMediaId === currentItem.id
-                      ? "Confirm Delete"
-                      : "Delete"}
-                  </span>
-                </button>
-              ) : null}
 
               <AnimatePresence mode="wait">
                 {currentItem.type === "photo" ? (
@@ -601,10 +489,7 @@ export function LocationCarousel() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => {
-                      setConfirmDeleteMediaId(null);
-                      dispatch(setMediaIndex(idx));
-                    }}
+                    onClick={() => dispatch(setMediaIndex(idx))}
                     aria-label={`View ${item.type} ${idx + 1}`}
                     className={[
                       "h-1.5 rounded-full transition-all",

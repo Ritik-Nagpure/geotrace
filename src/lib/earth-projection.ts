@@ -243,6 +243,20 @@ export function buildGraticulePaths(
   return paths;
 }
 
+/**
+ * Scales globe location markers inversely with zoom level: larger when zoomed out
+ * for readability across the globe, and downsized when zoomed in close.
+ */
+export function computeMarkerScale(
+  zoom: number,
+  minZoom = 0.75,
+  maxZoom = 5.0
+): number {
+  const span = Math.max(0.001, maxZoom - minZoom);
+  const t = Math.max(0, Math.min(1, (zoom - minZoom) / span));
+  return Number((1.2 - t * 0.75).toFixed(3));
+}
+
 const RAW_CONTINENTS: ReadonlyArray<ContinentShape> = [
   {
     id: "north-america",

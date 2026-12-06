@@ -1,7 +1,7 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
-# dependencies
-/node_modules
+# Dependencies
+/node_modules/
 /.pnp
 .pnp.*
 .yarn/*
@@ -9,38 +9,67 @@
 !.yarn/plugins
 !.yarn/releases
 !.yarn/versions
+.npm
+/.pnpm-store/
 
-# testing
-/coverage
-/.test-dist
-/playwright-report
-/test-results
-/blob-report
+# Unit & E2E Test Artifacts (keep tests/ and e2e/ source files tracked for CI)
+/coverage/
+/.nyc_output/
+*.lcov
+/.test-dist/
+/playwright-report/
+/test-results/
+/blob-report/
+/playwright/.cache/
+/e2e/.auth/
+*e2e-store*.json
+*trace*.zip
+/tmp/
+/.tmp/
+*.tmp
 
-# next.js
+# Next.js, Turbopack & Build Outputs
 /.next/
 /out/
+/build/
+/dist/
+/.turbo/
 
-# production
-/build
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
 
-# misc
-.DS_Store
+# Environment Variables & Keys
+.env
+.env.*
+!.env.example
 *.pem
+*.key
+*.cert
 
-# debug
+# Logs & Debug Output
+/logs/
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
-!.env.example
+# Local Database Artifacts
+*.db
+*.sqlite
+*.sqlite3
 
-# vercel
-.vercel
+# Hosting & Tooling
+/.vercel/
 
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+/.vscode/*
+!/.vscode/extensions.json
+/.idea/
+*.swp
+*.swo
+*~

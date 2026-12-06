@@ -6,6 +6,7 @@ import { media, type MediaType } from "@/db/schema";
 import {
   e2eCreateMediaRecord,
   e2eDeleteMediaRecord,
+  e2eUpdateMediaCaption,
   isE2EMockActive,
 } from "@/lib/e2e-store";
 
@@ -88,4 +89,42 @@ export async function deleteMediaRecord(params: {
   }
 
   return deleted ?? null;
+}
+
+export async function updateMediaCaptionRecord(params: {
+  mediaId: string;
+  actorUserId: string;
+  isAdmin: boolean;
+  caption: string | null;
+}) {
+  if (isE2EMockActive()) return e2eUpdateMediaCaption(params);
+  await ensureDatabaseSchema();
+
+  const existing = await db.query.media.findFirst({
+    where: eq(media.id, params.mediaId),
+    with: {
+      location: true,
+    },
+  });
+
+  if (!existing) {
+    return null;
+  }
+
+  const canEdit =
+    existing.userId === params.actorUserId ||
+    existing.location?.userId === params.actorUserId ||
+    params.isAdmin;
+
+  if (!canEdit) {
+    throw new Error("You do not have permission to edit this media item.");
+  }
+
+  const [updated] = await db
+    .update(media)
+    .set({ caption: params.caption })
+    .where(eq(media.id, params.mediaId))
+    .returning();
+
+  return updated ?? null;
 }

@@ -16,10 +16,18 @@ describe("geography metadata", () => {
     ]);
   });
 
-  it("returns emoji, plural label, and badge classes for each terrain", () => {
+  it("maps beach=dark blue, mountain=snow, forest=green, desert=yellow, and contrast strokes", () => {
     const mountain = getGeographyMeta("mountain");
+    const beach = getGeographyMeta("beach");
+    const forest = getGeographyMeta("forest");
+    const desert = getGeographyMeta("desert");
+
     assert.equal(mountain.pluralLabel, "Mountains");
-    assert.ok(mountain.accentColor.startsWith("#"));
-    assert.ok(mountain.badgeClass.includes("sky"));
+    assert.equal(mountain.accentColor, "#f8fafc");
+    assert.equal(mountain.strokeColor, "#1e293b");
+    assert.equal(beach.accentColor, "#1d4ed8");
+    assert.equal(forest.accentColor, "#16a34a");
+    assert.equal(desert.accentColor, "#facc15");
+    assert.ok(beach.badgeClass.includes("blue"));
   });
 });

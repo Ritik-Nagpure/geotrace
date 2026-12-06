@@ -6,6 +6,7 @@ export interface GeographyMeta {
   pluralLabel: string;
   emoji: string;
   accentColor: string;
+  strokeColor: string;
   badgeClass: string;
 }
 
@@ -15,48 +16,54 @@ export const GEOGRAPHY_META: Record<GeographyType, GeographyMeta> = {
     label: "Mountain",
     pluralLabel: "Mountains",
     emoji: "🏔️",
-    accentColor: "#38bdf8",
-    badgeClass: "bg-sky-500/15 text-sky-300 border-sky-400/30",
+    accentColor: "#f8fafc", // Snow white
+    strokeColor: "#1e293b",
+    badgeClass: "bg-slate-100/20 text-slate-100 border-slate-200/40",
   },
   beach: {
     value: "beach",
     label: "Beach",
     pluralLabel: "Beaches",
     emoji: "🏖️",
-    accentColor: "#2dd4bf",
-    badgeClass: "bg-teal-500/15 text-teal-300 border-teal-400/30",
+    accentColor: "#1d4ed8", // Dark blue
+    strokeColor: "#f8fafc",
+    badgeClass: "bg-blue-700/25 text-blue-300 border-blue-500/45",
   },
   cave: {
     value: "cave",
     label: "Cave",
     pluralLabel: "Caves",
     emoji: "🦇",
-    accentColor: "#a78bfa",
-    badgeClass: "bg-violet-500/15 text-violet-300 border-violet-400/30",
+    accentColor: "#7c3aed", // Deep cave violet
+    strokeColor: "#f8fafc",
+    badgeClass: "bg-violet-600/20 text-violet-300 border-violet-400/35",
   },
   forest: {
     value: "forest",
     label: "Forest",
     pluralLabel: "Forests",
     emoji: "🌲",
-    accentColor: "#34d399",
-    badgeClass: "bg-emerald-500/15 text-emerald-300 border-emerald-400/30",
+    accentColor: "#16a34a", // Forest green
+    strokeColor: "#f8fafc",
+    badgeClass: "bg-green-600/20 text-green-300 border-green-500/40",
   },
   desert: {
     value: "desert",
     label: "Desert",
     pluralLabel: "Deserts",
     emoji: "🏜️",
-    accentColor: "#fbbf24",
-    badgeClass: "bg-amber-500/15 text-amber-300 border-amber-400/30",
+    accentColor: "#facc15", // Sand yellow
+    strokeColor: "#422006",
+    badgeClass: "bg-yellow-500/20 text-yellow-200 border-yellow-400/40",
   },
   urban: {
     value: "urban",
     label: "Urban",
     pluralLabel: "Urban Cities",
     emoji: "🌆",
-    accentColor: "#f472b6",
-    badgeClass: "bg-pink-500/15 text-pink-300 border-pink-400/30",
+    accentColor: "#ef4444", // Urban crimson red
+    strokeColor: "#f8fafc",
+    badgeClass: "bg-rose-500/20 text-rose-300 border-rose-400/40",
   },
 };
 

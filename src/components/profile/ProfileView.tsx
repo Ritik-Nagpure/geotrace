@@ -258,7 +258,7 @@ export function ProfileView({
                 myLocations.map((loc) => (
                   <Link
                     key={loc.id}
-                    href={`/upload?locationId=${encodeURIComponent(loc.id)}`}
+                    href={`/location/${encodeURIComponent(loc.id)}`}
                     className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-900/50 px-3 py-2.5 text-xs transition hover:border-cyan-300/35 hover:bg-white/5"
                   >
                     <div className="min-w-0">

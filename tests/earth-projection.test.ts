@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildGraticulePaths,
   clampLatitude,
+  computeMarkerScale,
   EARTH_CONTINENTS,
   inverseOrthographic,
   normalizeLongitude,
@@ -88,5 +89,16 @@ describe("earth-projection", () => {
       assert.ok(c.rings.length > 0);
       assert.ok(c.rings[0].length >= 4);
     }
+  });
+
+  it("downsizes marker scale when zoomed in and increases it when zoomed out", () => {
+    const zoomedOutScale = computeMarkerScale(0.75);
+    const midZoomScale = computeMarkerScale(2.5);
+    const zoomedInScale = computeMarkerScale(5.0);
+
+    assert.equal(zoomedOutScale, 1.2);
+    assert.equal(zoomedInScale, 0.45);
+    assert.ok(zoomedOutScale > midZoomScale);
+    assert.ok(midZoomScale > zoomedInScale);
   });
 });

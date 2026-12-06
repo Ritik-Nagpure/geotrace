@@ -36,11 +36,13 @@ for (const root of ROOTS) {
 }
 
 for (const requiredFile of [
+  "package.json",
   "package-lock.json",
   "tsconfig.json",
   "tsconfig.test.json",
   "playwright.config.ts",
-  ".env.example",
+  "next.config.ts",
+  "eslint.config.mjs",
 ]) {
   try {
     statSync(requiredFile);

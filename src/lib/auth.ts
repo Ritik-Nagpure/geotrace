@@ -1,8 +1,17 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import {
+  createHmac,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
 import { cookies } from "next/headers";
+import { eq } from "drizzle-orm";
+import { db, isDatabaseConfigured } from "@/db";
+import { ensureDatabaseSchema } from "@/db/ensure-schema";
+import { users } from "@/db/schema";
 import { isSupabaseConfigured } from "./supabase/client";
 import { createSupabaseServerClient } from "./supabase/server";
-import type { AuthUserSummary } from "@/types/geoorbit";
+import type { AuthUserSummary, UserRole } from "@/types/geoorbit";
 
 export const SESSION_COOKIE_NAME = "wv_session";
 const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 14; // 14 days
@@ -30,7 +39,8 @@ function base64UrlEncode(input: Buffer | string): string {
 
 function base64UrlDecode(input: string): Buffer {
   const padLen = (4 - (input.length % 4)) % 4;
-  const padded = input.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(padLen);
+  const padded =
+    input.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(padLen);
   return Buffer.from(padded, "base64");
 }
 
@@ -95,7 +105,11 @@ export function verifySessionToken(token: string): AuthUserSummary | null {
     const parsed = JSON.parse(
       base64UrlDecode(payload).toString("utf8")
     ) as JwtPayload;
-    if (!parsed.id || !parsed.email || parsed.exp < Math.floor(Date.now() / 1000)) {
+    if (
+      !parsed.id ||
+      !parsed.email ||
+      parsed.exp < Math.floor(Date.now() / 1000)
+    ) {
       return null;
     }
     return {
@@ -103,26 +117,56 @@ export function verifySessionToken(token: string): AuthUserSummary | null {
       email: parsed.email,
       username: parsed.username,
       avatarUrl: parsed.avatarUrl ?? null,
+      role: parsed.role === "admin" ? "admin" : "member",
+      familyId: parsed.familyId ?? null,
     };
   } catch {
     return null;
   }
 }
 
+async function hydrateUserRoleAndFamily(
+  user: AuthUserSummary
+): Promise<AuthUserSummary> {
+  if (!isDatabaseConfigured()) {
+    return user;
+  }
+
+  try {
+    await ensureDatabaseSchema();
+    const row = await db.query.users.findFirst({
+      where: eq(users.id, user.id),
+    });
+
+    if (!row) return user;
+
+    const role: UserRole = row.role === "admin" ? "admin" : "member";
+    return {
+      ...user,
+      username: row.username || user.username,
+      avatarUrl: row.avatarUrl ?? user.avatarUrl,
+      role,
+      familyId: row.familyId ?? null,
+    };
+  } catch {
+    return user;
+  }
+}
+
 export async function getServerSessionUser(): Promise<AuthUserSummary | null> {
-  // 1. Check custom JWT session cookie first (fast local verification)
   try {
     const cookieStore = await cookies();
     const localToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     if (localToken) {
       const localUser = verifySessionToken(localToken);
-      if (localUser) return localUser;
+      if (localUser) {
+        return hydrateUserRoleAndFamily(localUser);
+      }
     }
   } catch {
     // Ignore cookie read error
   }
 
-  // 2. Check Supabase SSR session
   if (!isSupabaseConfigured()) {
     return null;
   }
@@ -140,7 +184,7 @@ export async function getServerSessionUser(): Promise<AuthUserSummary | null> {
       (user.user_metadata?.email as string | undefined) ||
       `${user.id}@users.noreply.wandervault.local`;
 
-    return {
+    return hydrateUserRoleAndFamily({
       id: user.id,
       email: resolvedEmail,
       username:
@@ -150,7 +194,9 @@ export async function getServerSessionUser(): Promise<AuthUserSummary | null> {
         resolvedEmail.split("@")[0] ||
         "Explorer",
       avatarUrl: (user.user_metadata?.avatar_url as string | undefined) ?? null,
-    };
+      role: "member",
+      familyId: null,
+    });
   } catch {
     return null;
   }
@@ -162,7 +208,9 @@ export async function getFastLayoutSessionUser(): Promise<AuthUserSummary | null
     const localToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     if (localToken) {
       const localUser = verifySessionToken(localToken);
-      if (localUser) return localUser;
+      if (localUser) {
+        return hydrateUserRoleAndFamily(localUser);
+      }
     }
   } catch {
     // Ignore
@@ -186,7 +234,7 @@ export async function getFastLayoutSessionUser(): Promise<AuthUserSummary | null
       (user.user_metadata?.email as string | undefined) ||
       `${user.id}@users.noreply.wandervault.local`;
 
-    return {
+    return hydrateUserRoleAndFamily({
       id: user.id,
       email: resolvedEmail,
       username:
@@ -196,7 +244,9 @@ export async function getFastLayoutSessionUser(): Promise<AuthUserSummary | null
         resolvedEmail.split("@")[0] ||
         "Explorer",
       avatarUrl: (user.user_metadata?.avatar_url as string | undefined) ?? null,
-    };
+      role: "member",
+      familyId: null,
+    });
   } catch {
     return null;
   }

@@ -8,9 +8,11 @@ import {
   Camera,
   ChevronDown,
   Globe2,
+  Lock,
   MapPin,
   Plus,
   User,
+  Users,
 } from "lucide-react";
 import { GlassPanel } from "@/components/ui/GlassPanel";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -88,10 +90,10 @@ export const LocationSidebar = memo(function LocationSidebar() {
         </Link>
 
         <Link
-          href={authState.user ? "/upload" : "/login"}
+          href={authState.user ? "/profile" : "/login"}
           title={
             authState.user
-              ? `Signed in as ${authState.user.username}`
+              ? `Profile: ${authState.user.username}`
               : "Sign in to WanderVault"
           }
           className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 transition hover:border-cyan-300/40 hover:bg-cyan-400/10 hover:text-cyan-200"
@@ -109,14 +111,24 @@ export const LocationSidebar = memo(function LocationSidebar() {
         </Link>
       </div>
 
-      {/* Primary Upload CTA */}
-      <Link
-        href="/upload"
-        className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl border border-cyan-300/30 bg-gradient-to-r from-cyan-500/20 via-sky-500/20 to-indigo-500/20 px-4 py-2.5 text-sm font-semibold text-cyan-50 shadow-[0_6px_24px_rgba(14,165,233,0.18)] transition hover:border-cyan-300/60 hover:from-cyan-500/30 hover:to-indigo-500/30"
-      >
-        <Plus className="h-4 w-4 text-cyan-300" />
-        <span>Upload Media</span>
-      </Link>
+      {/* Primary Upload & Family CTAs */}
+      <div className="mb-4 grid grid-cols-[1fr_auto] gap-2">
+        <Link
+          href="/upload"
+          className="flex items-center justify-center gap-2 rounded-xl border border-cyan-300/30 bg-gradient-to-r from-cyan-500/20 via-sky-500/20 to-indigo-500/20 px-3 py-2.5 text-sm font-semibold text-cyan-50 shadow-[0_6px_24px_rgba(14,165,233,0.18)] transition hover:border-cyan-300/60 hover:from-cyan-500/30 hover:to-indigo-500/30"
+        >
+          <Plus className="h-4 w-4 text-cyan-300" />
+          <span>Upload</span>
+        </Link>
+        <Link
+          href="/family"
+          title="Family Members & Admin"
+          className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-300/45 hover:bg-cyan-500/15 hover:text-white"
+        >
+          <Users className="h-4 w-4 text-cyan-300" />
+          <span>Family</span>
+        </Link>
+      </div>
 
       {/* Group Mode Toggle */}
       <div className="mb-3 rounded-xl border border-white/10 bg-slate-900/60 p-2">
@@ -304,9 +316,22 @@ export const LocationSidebar = memo(function LocationSidebar() {
                           </div>
 
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-xs font-semibold text-slate-100">
-                              {loc.name}
-                            </p>
+                            <div className="flex items-center gap-1">
+                              <p className="truncate text-xs font-semibold text-slate-100">
+                                {loc.name}
+                              </p>
+                              {loc.visibility === "private" ? (
+                                <Lock
+                                  aria-label="Private pin"
+                                  className="h-3 w-3 shrink-0 text-amber-300/85"
+                                />
+                              ) : (
+                                <Users
+                                  aria-label="Family pin"
+                                  className="h-3 w-3 shrink-0 text-cyan-300/75"
+                                />
+                              )}
+                            </div>
                             <p className="truncate text-[11px] text-slate-400">
                               {groupByMode === "geography"
                                 ? loc.country

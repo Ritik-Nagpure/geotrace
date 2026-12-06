@@ -5,8 +5,8 @@ let schemaInitialized = false;
 let initPromise: Promise<void> | null = null;
 
 /**
- * Ensures required PostgreSQL enums and tables exist in Neon even if
- * `drizzle-kit push` was not run manually before deployment.
+ * Ensures required PostgreSQL enums, tables, and columns exist in Neon
+ * even if `drizzle-kit push` was not run manually before deployment.
  */
 export async function ensureDatabaseSchema(): Promise<void> {
   if (schemaInitialized) return;
@@ -35,11 +35,33 @@ export async function ensureDatabaseSchema(): Promise<void> {
     `;
 
     await sql`
+      DO $$ BEGIN
+        CREATE TYPE pin_visibility AS ENUM ('private', 'family');
+      EXCEPTION
+        WHEN duplicate_object THEN NULL;
+      END $$;
+    `;
+
+    await sql`
       CREATE TABLE IF NOT EXISTS users (
         id uuid PRIMARY KEY,
         email text NOT NULL UNIQUE,
         username text NOT NULL,
         avatar_url text,
+        role text NOT NULL DEFAULT 'member',
+        family_id uuid,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+    `;
+
+    await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'member';`;
+    await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS family_id uuid;`;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS families (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        name text NOT NULL,
+        admin_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         created_at timestamptz NOT NULL DEFAULT now()
       );
     `;
@@ -47,14 +69,19 @@ export async function ensureDatabaseSchema(): Promise<void> {
     await sql`
       CREATE TABLE IF NOT EXISTS locations (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id uuid REFERENCES users(id) ON DELETE SET NULL,
         name text NOT NULL,
         country text NOT NULL,
         geography_type geography_type NOT NULL,
+        visibility pin_visibility NOT NULL DEFAULT 'family',
         latitude double precision NOT NULL,
         longitude double precision NOT NULL,
         created_at timestamptz NOT NULL DEFAULT now()
       );
     `;
+
+    await sql`ALTER TABLE locations ADD COLUMN IF NOT EXISTS user_id uuid REFERENCES users(id) ON DELETE SET NULL;`;
+    await sql`ALTER TABLE locations ADD COLUMN IF NOT EXISTS visibility pin_visibility NOT NULL DEFAULT 'family';`;
 
     await sql`
       CREATE TABLE IF NOT EXISTS media (

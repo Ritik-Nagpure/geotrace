@@ -3,6 +3,7 @@ import {
   getFeaturedMediaClusters,
   getLocationsWithMedia,
 } from "@/db/queries/locations";
+import { getFastLayoutSessionUser } from "@/lib/auth";
 import { GeoOrbitShell } from "@/components/GeoOrbitShell";
 
 export const dynamic = "force-dynamic";
@@ -15,9 +16,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
 }
 
 async function HomeDataLoader() {
+  const viewer = await getFastLayoutSessionUser();
   const [locations, featuredClusters] = await Promise.all([
-    withTimeout(getLocationsWithMedia(), 2500, []),
-    withTimeout(getFeaturedMediaClusters(), 2500, []),
+    withTimeout(getLocationsWithMedia(viewer), 2500, []),
+    withTimeout(getFeaturedMediaClusters(viewer), 2500, []),
   ]);
 
   return (

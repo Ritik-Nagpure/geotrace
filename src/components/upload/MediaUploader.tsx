@@ -68,6 +68,7 @@ export function MediaUploader({
             name: prefilledLocation.name,
             country: prefilledLocation.country,
             geographyType: prefilledLocation.geographyType,
+            visibility: prefilledLocation.visibility,
             latitude: prefilledLocation.latitude,
             longitude: prefilledLocation.longitude,
           }
@@ -76,6 +77,7 @@ export function MediaUploader({
             name: "",
             country: "",
             geographyType: "mountain",
+            visibility: "family",
             latitude: 45.9766,
             longitude: 7.6585,
           }
@@ -296,6 +298,7 @@ export function MediaUploader({
           name: locationState.name,
           country: locationState.country,
           geographyType: locationState.geographyType,
+          visibility: locationState.visibility,
           latitude: locationState.latitude,
           longitude: locationState.longitude,
           type: item.mediaType,
@@ -556,6 +559,7 @@ export function MediaUploader({
                           name: found.name,
                           country: found.country,
                           geographyType: found.geographyType,
+                          visibility: found.visibility,
                           latitude: found.latitude,
                           longitude: found.longitude,
                         });

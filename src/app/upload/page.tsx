@@ -20,8 +20,8 @@ export default async function UploadPage({ searchParams }: UploadPageProps) {
 
   const params = await searchParams;
   const [prefilledLocation, existingLocations] = await Promise.all([
-    params.locationId ? getLocationByIdWithMedia(params.locationId) : null,
-    getLocationsWithMedia(),
+    params.locationId ? getLocationByIdWithMedia(params.locationId, user) : null,
+    getLocationsWithMedia(user),
   ]);
 
   return (

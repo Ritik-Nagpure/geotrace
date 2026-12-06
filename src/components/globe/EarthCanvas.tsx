@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Minus, Plus, RotateCcw } from "lucide-react";
+import { Minus, Plus, RotateCcw, Maximize2, Minimize2 } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   backToOrbit,
@@ -46,9 +46,8 @@ function clampZoom(z: number): number {
 
 export const EarthCanvas = memo(function EarthCanvas() {
   const dispatch = useAppDispatch();
-  const { locations, selectedLocationId, cameraState } = useAppSelector(
-    (state) => state.globe
-  );
+  const { locations, selectedLocationId, cameraState, autoRotate } =
+    useAppSelector((state) => state.globe);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const sphereCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -65,6 +64,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
   );
   const [isDragging, setIsDragging] = useState(false);
   const [zoomPct, setZoomPct] = useState(100);
+  const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
 
   const bufferSizeRef = useRef(bufferSize);
   bufferSizeRef.current = bufferSize;
@@ -78,6 +78,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
     expandStartTime: 0,
     expandProgress: 0.001,
     hasExpanded: false,
+    autoRotate,
     isZoomed: cameraState.isZoomed,
     isTransitioning: cameraState.isTransitioning,
     flyActive: false,
@@ -131,6 +132,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
   // Sync Redux camera transitions into the 60fps animation state
   useEffect(() => {
     const s = animStateRef.current;
+    s.autoRotate = autoRotate;
     s.isZoomed = cameraState.isZoomed;
     s.isTransitioning = cameraState.isTransitioning;
 
@@ -146,6 +148,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
       s.targetZoom = s.flyToZoom;
     }
   }, [
+    autoRotate,
     cameraState.lat,
     cameraState.lng,
     cameraState.isZoomed,
@@ -197,6 +200,15 @@ export const EarthCanvas = memo(function EarthCanvas() {
 
     el.addEventListener("wheel", handleWheel, { passive: false });
     return () => el.removeEventListener("wheel", handleWheel);
+  }, []);
+
+  // Track native browser fullscreen state for the Earth fullscreen toggle
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsBrowserFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
   // Unified 60fps loop: renders ONLY the realistic Blue Marble Earth expanding 0 -> full
@@ -385,6 +397,12 @@ export const EarthCanvas = memo(function EarthCanvas() {
       }
 
       const locs = locationsRef.current;
+      // Scale pins proportionally with zoom, clamping to a clean specific size (0.52) when completely zoomed out
+      const basePinScale = Math.max(
+        0.52,
+        Math.min(1.45, 0.52 + ((s.zoom - MIN_ZOOM) / (MAX_ZOOM - MIN_ZOOM)) * 0.93)
+      );
+
       for (let i = 0; i < locs.length; i++) {
         const loc = locs[i];
         const el = pinGroupRefs.current[loc.id];
@@ -411,9 +429,11 @@ export const EarthCanvas = memo(function EarthCanvas() {
           el.style.pointerEvents = "none";
         } else {
           const opacity = Math.min(1, 0.35 + pt.depth * 0.9);
+          const isSel = el.dataset.selected === "true";
+          const pinScale = isSel ? basePinScale * 1.22 : basePinScale;
           el.setAttribute(
             "transform",
-            `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)})`
+            `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}) scale(${pinScale.toFixed(3)})`
           );
           el.style.opacity = opacity.toFixed(2);
           el.style.pointerEvents = "auto";
@@ -463,7 +483,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
           s.zoom = s.targetZoom;
         }
 
-        if (s.hasExpanded && !s.isZoomed && !s.isDragging) {
+        if (s.hasExpanded && s.autoRotate && !s.isZoomed && !s.isDragging) {
           const rotSpeed = 5.2 / Math.max(1, s.zoom);
           s.lng = normalizeLongitude(s.lng + dt * rotSpeed);
         }
@@ -559,6 +579,18 @@ export const EarthCanvas = memo(function EarthCanvas() {
       dispatch(backToOrbit());
     }
   }, [cameraState.isZoomed, dispatch]);
+
+  const toggleBrowserFullscreen = useCallback(async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen rejection if browser blocks it
+    }
+  }, []);
 
   const handlePinSelect = useCallback(
     (loc: LocationWithMediaDTO) => {
@@ -663,6 +695,7 @@ export const EarthCanvas = memo(function EarthCanvas() {
                 ref={(el) => {
                   pinGroupRefs.current[loc.id] = el;
                 }}
+                data-selected={isSelected ? "true" : "false"}
                 style={{ opacity: 0, pointerEvents: "none" }}
                 className="cursor-pointer"
                 onMouseEnter={() => setHoveredPin(loc)}
@@ -672,31 +705,46 @@ export const EarthCanvas = memo(function EarthCanvas() {
                   handlePinSelect(loc);
                 }}
               >
+                {/* Ground anchor pulse at marker tip (0, 0) */}
                 <circle
                   data-pin="true"
-                  r={isSelected ? 11 : 7}
+                  cx={0}
+                  cy={0}
+                  r={isSelected ? 8 : 5.5}
                   fill={pinColor}
-                  opacity={isSelected ? 0.32 : 0.2}
+                  opacity={isSelected ? 0.35 : 0.22}
                 >
                   <animate
                     attributeName="r"
-                    values={isSelected ? "6;14;6" : "4;9;4"}
+                    values={isSelected ? "4;11;4" : "3;7.5;3"}
                     dur={isSelected ? "1.6s" : "2.4s"}
                     repeatCount="indefinite"
                   />
                   <animate
                     attributeName="opacity"
-                    values="0.45;0.05;0.45"
+                    values="0.48;0.06;0.48"
                     dur={isSelected ? "1.6s" : "2.4s"}
                     repeatCount="indefinite"
                   />
                 </circle>
-                <circle
+
+                {/* Google Maps-style Teardrop Location Marker (tip anchored at 0, 0) */}
+                <path
                   data-pin="true"
-                  r={isSelected ? 4.2 : 3.2}
+                  d="M 0 0 C -3.8 -5.4 -8.2 -9.4 -8.2 -14.2 A 8.2 8.2 0 1 1 8.2 -14.2 C 8.2 -9.4 3.8 -5.4 0 0 Z"
                   fill={pinColor}
                   stroke="#f8fafc"
-                  strokeWidth="1.1"
+                  strokeWidth="1.25"
+                  strokeLinejoin="round"
+                />
+                <circle
+                  data-pin="true"
+                  cx={0}
+                  cy={-14.2}
+                  r={3.1}
+                  fill="#020612"
+                  stroke="#f8fafc"
+                  strokeWidth="0.9"
                 />
               </g>
             );
@@ -741,6 +789,19 @@ export const EarthCanvas = memo(function EarthCanvas() {
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
         ) : null}
+        <button
+          type="button"
+          onClick={() => void toggleBrowserFullscreen()}
+          aria-label={isBrowserFullscreen ? "Exit fullscreen" : "Fullscreen view"}
+          title={isBrowserFullscreen ? "Exit fullscreen" : "Fullscreen view"}
+          className="flex h-7 w-7 items-center justify-center rounded-full text-slate-200 transition hover:bg-white/10 hover:text-white"
+        >
+          {isBrowserFullscreen ? (
+            <Minimize2 className="h-3.5 w-3.5" />
+          ) : (
+            <Maximize2 className="h-3.5 w-3.5" />
+          )}
+        </button>
       </div>
 
       <AnimatePresence>

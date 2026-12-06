@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Compass, Loader2, MapPin, Search } from "lucide-react";
-import type { GeographyType } from "@/db/schema";
+import { Compass, Loader2, Lock, MapPin, Search, Users } from "lucide-react";
+import type { GeographyType, PinVisibility } from "@/db/schema";
 import { GEOGRAPHY_LIST } from "@/lib/geography";
 
 export interface SelectedLocationFormState {
@@ -10,6 +10,7 @@ export interface SelectedLocationFormState {
   name: string;
   country: string;
   geographyType: GeographyType;
+  visibility: PinVisibility;
   latitude: number;
   longitude: number;
 }
@@ -464,6 +465,56 @@ export function LocationPicker({ value, onChange }: LocationPickerProps) {
               </button>
             );
           })}
+        </div>
+      </div>
+
+      {/* Pin Visibility Selector: Private vs Family */}
+      <div>
+        <label className="mb-1.5 block text-xs font-medium text-slate-300">
+          Pin Visibility
+        </label>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => onChange({ ...value, visibility: "family" })}
+            className={[
+              "flex items-center gap-3 rounded-xl border p-3 text-left transition",
+              value.visibility === "family"
+                ? "border-cyan-300/60 bg-cyan-500/15 text-white shadow-[0_0_15px_rgba(56,189,248,0.2)]"
+                : "border-white/10 bg-slate-900/60 text-slate-400 hover:border-white/25 hover:text-slate-200",
+            ].join(" ")}
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cyan-500/15 text-cyan-300">
+              <Users className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold">Family</p>
+              <p className="text-[11px] text-slate-400">
+                Shared with all members in your family
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onChange({ ...value, visibility: "private" })}
+            className={[
+              "flex items-center gap-3 rounded-xl border p-3 text-left transition",
+              value.visibility === "private"
+                ? "border-amber-300/60 bg-amber-500/15 text-white shadow-[0_0_15px_rgba(251,191,36,0.18)]"
+                : "border-white/10 bg-slate-900/60 text-slate-400 hover:border-white/25 hover:text-slate-200",
+            ].join(" ")}
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-300">
+              <Lock className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold">Private</p>
+              <p className="text-[11px] text-slate-400">
+                Visible only to you (hidden from family)
+              </p>
+            </div>
+          </button>
         </div>
       </div>
     </div>

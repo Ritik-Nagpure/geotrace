@@ -19,11 +19,29 @@ export const geographyTypeEnum = pgEnum("geography_type", [
 
 export const mediaTypeEnum = pgEnum("media_type", ["photo", "video"]);
 
+export const pinVisibilityEnum = pgEnum("pin_visibility", [
+  "private",
+  "family",
+]);
+
 export const users = pgTable("users", {
   id: uuid("id").primaryKey(),
   email: text("email").notNull().unique(),
   username: text("username").notNull(),
   avatarUrl: text("avatar_url"),
+  role: text("role").default("member").notNull(),
+  familyId: uuid("family_id"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const families = pgTable("families", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull(),
+  adminUserId: uuid("admin_user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -31,9 +49,11 @@ export const users = pgTable("users", {
 
 export const locations = pgTable("locations", {
   id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
   name: text("name").notNull(),
   country: text("country").notNull(),
   geographyType: geographyTypeEnum("geography_type").notNull(),
+  visibility: pinVisibilityEnum("visibility").default("family").notNull(),
   latitude: doublePrecision("latitude").notNull(),
   longitude: doublePrecision("longitude").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -58,12 +78,29 @@ export const media = pgTable("media", {
     .notNull(),
 });
 
-export const usersRelations = relations(users, ({ many }) => ({
+export const usersRelations = relations(users, ({ many, one }) => ({
   media: many(media),
+  locations: many(locations),
+  family: one(families, {
+    fields: [users.familyId],
+    references: [families.id],
+  }),
 }));
 
-export const locationsRelations = relations(locations, ({ many }) => ({
+export const familiesRelations = relations(families, ({ many, one }) => ({
+  members: many(users),
+  admin: one(users, {
+    fields: [families.adminUserId],
+    references: [users.id],
+  }),
+}));
+
+export const locationsRelations = relations(locations, ({ many, one }) => ({
   media: many(media),
+  owner: one(users, {
+    fields: [locations.userId],
+    references: [users.id],
+  }),
 }));
 
 export const mediaRelations = relations(media, ({ one }) => ({
@@ -80,6 +117,9 @@ export const mediaRelations = relations(media, ({ one }) => ({
 export type UserRecord = typeof users.$inferSelect;
 export type NewUserRecord = typeof users.$inferInsert;
 
+export type FamilyRecord = typeof families.$inferSelect;
+export type NewFamilyRecord = typeof families.$inferInsert;
+
 export type LocationRecord = typeof locations.$inferSelect;
 export type NewLocationRecord = typeof locations.$inferInsert;
 
@@ -88,3 +128,4 @@ export type NewMediaRecord = typeof media.$inferInsert;
 
 export type GeographyType = (typeof geographyTypeEnum.enumValues)[number];
 export type MediaType = (typeof mediaTypeEnum.enumValues)[number];
+export type PinVisibility = (typeof pinVisibilityEnum.enumValues)[number];

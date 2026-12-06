@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Camera, ImagePlus, MapPin, Plus } from "lucide-react";
-import { useAppDispatch } from "@/store/hooks";
+import { Camera, Compass, ImagePlus, MapPin } from "lucide-react";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { selectLocation } from "@/store/globeSlice";
 import type { FeaturedClusterCardDTO } from "@/types/geoorbit";
 
@@ -18,8 +18,8 @@ const PLACEHOLDER_CLUSTERS = [
     caption: "Alpine Peaks",
     hint: "Pin mountain views",
     cards: [
-      { rot: -7, x: -12, y: 6 },
-      { rot: 5, x: 10, y: -4 },
+      { rot: -9, x: -16, y: 8 },
+      { rot: 7, x: 14, y: -5 },
       { rot: -2, x: 0, y: 0 },
     ],
   },
@@ -28,8 +28,8 @@ const PLACEHOLDER_CLUSTERS = [
     caption: "Coastal Horizons",
     hint: "Pin beach & sea shots",
     cards: [
-      { rot: -6, x: -10, y: 4 },
-      { rot: 7, x: 11, y: -5 },
+      { rot: -8, x: -14, y: 6 },
+      { rot: 8, x: 15, y: -6 },
       { rot: 2, x: 0, y: 0 },
     ],
   },
@@ -38,12 +38,42 @@ const PLACEHOLDER_CLUSTERS = [
     caption: "Hidden Wonders",
     hint: "Pin caves & forests",
     cards: [
-      { rot: -8, x: -9, y: 5 },
-      { rot: 6, x: 9, y: -3 },
+      { rot: -10, x: -15, y: 7 },
+      { rot: 7, x: 13, y: -4 },
       { rot: -3, x: 0, y: 0 },
     ],
   },
 ];
+
+function computeFanTransform(
+  idx: number,
+  total: number,
+  isHovered: boolean,
+  baseRot: number,
+  baseX: number,
+  baseY: number
+) {
+  if (!isHovered) {
+    return { rotate: baseRot, x: baseX, y: baseY, scale: 1 };
+  }
+
+  // Spread all cards widely on hover so underlying photos are clearly visible
+  if (total === 1) {
+    return { rotate: 0, x: 0, y: -6, scale: 1.06 };
+  }
+  if (total === 2) {
+    return idx === 0
+      ? { rotate: -13, x: -46, y: 6, scale: 1.02 }
+      : { rotate: 11, x: 46, y: -4, scale: 1.05 };
+  }
+  if (idx === 0) {
+    return { rotate: -16, x: -58, y: 10, scale: 1.0 };
+  }
+  if (idx === 1) {
+    return { rotate: 15, x: 56, y: 8, scale: 1.02 };
+  }
+  return { rotate: 0, x: 0, y: -12, scale: 1.06 };
+}
 
 function PaperClipIcon() {
   return (
@@ -79,21 +109,19 @@ function PlaceholderCluster({
     >
       {cluster.cards.map((card, idx) => {
         const isTop = idx === cluster.cards.length - 1;
-        const fanAngle = isHovered
-          ? card.rot * 1.9 + (idx - 1) * 7
-          : card.rot;
-        const fanX = isHovered ? card.x * 2.2 + (idx - 1) * 14 : card.x;
-        const fanY = isHovered ? card.y * 1.8 - idx * 4 : card.y;
+        const target = computeFanTransform(
+          idx,
+          cluster.cards.length,
+          isHovered,
+          card.rot,
+          card.x,
+          card.y
+        );
 
         return (
           <motion.div
             key={idx}
-            animate={{
-              rotate: fanAngle,
-              x: fanX,
-              y: fanY,
-              scale: isHovered && isTop ? 1.04 : 1,
-            }}
+            animate={target}
             transition={{ type: "spring", stiffness: 260, damping: 20 }}
             style={{ zIndex: idx + 1 }}
             className="absolute inset-0 rounded-sm border border-white/25 bg-slate-100/95 p-2 pb-6 shadow-[0_18px_40px_rgba(2,6,23,0.72)]"
@@ -125,34 +153,41 @@ function LivePhotoCluster({
   onSelectCard: (card: FeaturedClusterCardDTO) => void;
 }) {
   const [isHovered, setIsHovered] = useState(false);
+  const [focusedIdx, setFocusedIdx] = useState<number | null>(null);
 
   return (
     <motion.div
       onHoverStart={() => setIsHovered(true)}
-      onHoverEnd={() => setIsHovered(false)}
+      onHoverEnd={() => {
+        setIsHovered(false);
+        setFocusedIdx(null);
+      }}
       className="relative h-[142px] w-[142px] cursor-pointer xl:h-[158px] xl:w-[154px]"
     >
       {cards.map((card, idx) => {
         const isTop = idx === cards.length - 1;
-        const fanAngle = isHovered
-          ? card.rotation * 1.9 + (idx - 1) * 7
-          : card.rotation;
-        const fanX = isHovered ? card.offsetX * 2.2 + (idx - 1) * 14 : card.offsetX;
-        const fanY = isHovered ? card.offsetY * 1.8 - idx * 4 : card.offsetY;
+        const target = computeFanTransform(
+          idx,
+          cards.length,
+          isHovered,
+          card.rotation,
+          card.offsetX,
+          card.offsetY
+        );
 
         return (
           <motion.button
             key={card.id}
             type="button"
             onClick={() => onSelectCard(card)}
+            onMouseEnter={() => setFocusedIdx(idx)}
+            onMouseLeave={() => setFocusedIdx(null)}
             animate={{
-              rotate: fanAngle,
-              x: fanX,
-              y: fanY,
-              scale: isHovered && isTop ? 1.05 : 1,
+              ...target,
+              scale: focusedIdx === idx ? 1.09 : target.scale,
             }}
             transition={{ type: "spring", stiffness: 260, damping: 20 }}
-            style={{ zIndex: idx + 1 }}
+            style={{ zIndex: focusedIdx === idx ? 25 : idx + 1 }}
             className="group absolute inset-0 rounded-sm bg-[#f8fafc] p-2 pb-7 text-left shadow-[0_20px_45px_rgba(2,6,23,0.75)] focus:outline-none focus:ring-2 focus:ring-cyan-400"
           >
             {isTop ? <PaperClipIcon /> : null}
@@ -180,6 +215,7 @@ function LivePhotoCluster({
 
 export function PhotoStacks({ clusters }: PhotoStacksProps) {
   const dispatch = useAppDispatch();
+  const locations = useAppSelector((state) => state.globe.locations);
 
   const handleSelectCard = (card: FeaturedClusterCardDTO) => {
     dispatch(
@@ -188,6 +224,19 @@ export function PhotoStacks({ clusters }: PhotoStacksProps) {
         lat: card.latitude,
         lng: card.longitude,
         preferredTab: "photo",
+      })
+    );
+  };
+
+  const handleInspectLatestPin = () => {
+    const firstWithMedia =
+      locations.find((l) => l.mediaCount > 0) ?? locations[0];
+    if (!firstWithMedia) return;
+    dispatch(
+      selectLocation({
+        locationId: firstWithMedia.id,
+        lat: firstWithMedia.latitude,
+        lng: firstWithMedia.longitude,
       })
     );
   };
@@ -219,20 +268,29 @@ export function PhotoStacks({ clusters }: PhotoStacksProps) {
         )}
       </div>
 
-      {/* Add Photo Action Pill */}
-      <Link
-        href="/upload"
-        className="group inline-flex items-center gap-2 rounded-full border border-cyan-300/35 bg-slate-950/75 px-4 py-2 text-xs font-semibold text-cyan-100 shadow-[0_10px_30px_rgba(2,6,23,0.7)] backdrop-blur-xl transition hover:border-cyan-300/70 hover:bg-cyan-500/20 hover:shadow-[0_0_25px_rgba(56,189,248,0.35)]"
-      >
-        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-400/20 text-cyan-300 transition group-hover:bg-cyan-400/30">
-          {clusters.length === 0 ? (
+      {/* Distinct Task: Inspect Featured Pin (when pins exist) or Start First Pin */}
+      {locations.length > 0 ? (
+        <button
+          type="button"
+          onClick={handleInspectLatestPin}
+          className="group inline-flex items-center gap-2 rounded-full border border-cyan-300/35 bg-slate-950/75 px-4 py-2 text-xs font-semibold text-cyan-100 shadow-[0_10px_30px_rgba(2,6,23,0.7)] backdrop-blur-xl transition hover:border-cyan-300/70 hover:bg-cyan-500/20 hover:shadow-[0_0_25px_rgba(56,189,248,0.35)]"
+        >
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-400/20 text-cyan-300 transition group-hover:bg-cyan-400/30">
+            <Compass className="h-3.5 w-3.5" />
+          </span>
+          <span>Jump to Featured Pin</span>
+        </button>
+      ) : (
+        <Link
+          href="/upload"
+          className="group inline-flex items-center gap-2 rounded-full border border-cyan-300/35 bg-slate-950/75 px-4 py-2 text-xs font-semibold text-cyan-100 shadow-[0_10px_30px_rgba(2,6,23,0.7)] backdrop-blur-xl transition hover:border-cyan-300/70 hover:bg-cyan-500/20 hover:shadow-[0_0_25px_rgba(56,189,248,0.35)]"
+        >
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-400/20 text-cyan-300 transition group-hover:bg-cyan-400/30">
             <ImagePlus className="h-3.5 w-3.5" />
-          ) : (
-            <Plus className="h-3.5 w-3.5" />
-          )}
-        </span>
-        <span>{clusters.length === 0 ? "Add Your First Photo" : "Add Photo"}</span>
-      </Link>
+          </span>
+          <span>Create Your First Pin</span>
+        </Link>
+      )}
     </motion.div>
   );
 }

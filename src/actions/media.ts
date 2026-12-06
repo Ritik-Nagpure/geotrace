@@ -40,9 +40,11 @@ export async function createMediaPinAction(rawInput: CreateMediaPinInput) {
 
     const location = await findOrCreateLocation({
       locationId: parsed.data.locationId,
+      userId: user.id,
       name: parsed.data.name,
       country: parsed.data.country,
       geographyType: parsed.data.geographyType,
+      visibility: parsed.data.visibility,
       latitude: parsed.data.latitude,
       longitude: parsed.data.longitude,
     });
@@ -81,12 +83,25 @@ export async function deleteMediaPinAction(mediaId: string) {
     return { success: false as const, error: "Unauthorized" };
   }
 
-  await ensureDatabaseSchema();
-  const deleted = await deleteMediaRecord(mediaId, user.id);
-  if (!deleted) {
-    return { success: false as const, error: "Media item not found" };
-  }
+  try {
+    await ensureDatabaseSchema();
+    const deleted = await deleteMediaRecord({
+      mediaId,
+      actorUserId: user.id,
+      isAdmin: user.role === "admin",
+    });
 
-  revalidatePath("/");
-  return { success: true as const };
+    if (!deleted) {
+      return { success: false as const, error: "Media item not found" };
+    }
+
+    revalidatePath("/");
+    return { success: true as const, locationId: deleted.locationId };
+  } catch (err) {
+    return {
+      success: false as const,
+      error:
+        err instanceof Error ? err.message : "Failed to delete media item.",
+    };
+  }
 }

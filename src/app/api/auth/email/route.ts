@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { getDatabaseUrl, isDatabaseConfigured } from "@/db";
 import { ensureDatabaseSchema } from "@/db/ensure-schema";
+import { createFamilyForAdmin } from "@/db/queries/family";
 import { upsertUserProfile } from "@/db/queries/users";
 import {
   hashPassword,
@@ -15,7 +16,11 @@ import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
 } from "@/lib/supabase/server";
-import { loginSchema, signupSchema } from "@/lib/validations/media";
+import {
+  adminSignupSchema,
+  loginSchema,
+  signupSchema,
+} from "@/lib/validations/media";
 import type { AuthUserSummary } from "@/types/geoorbit";
 
 function attachSessionCookie(
@@ -36,19 +41,37 @@ function attachSessionCookie(
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
-      mode?: "login" | "signup";
+      mode?: "login" | "signup" | "admin-login" | "admin-signup";
       email?: string;
       password?: string;
       username?: string;
+      familyName?: string;
     };
 
-    const mode = body.mode === "signup" ? "signup" : "login";
+    const mode = body.mode ?? "login";
     const normalizedEmail = (body.email ?? "").trim().toLowerCase();
 
     let password = "";
     let username = normalizedEmail.split("@")[0] || "Explorer";
+    let familyName = "";
 
-    if (mode === "signup") {
+    if (mode === "admin-signup") {
+      const parsed = adminSignupSchema.safeParse({
+        email: normalizedEmail,
+        password: body.password ?? "",
+        username: body.username ?? "",
+        familyName: body.familyName ?? "",
+      });
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "Invalid input." },
+          { status: 400 }
+        );
+      }
+      password = parsed.data.password;
+      username = parsed.data.username.trim();
+      familyName = parsed.data.familyName.trim();
+    } else if (mode === "signup") {
       const parsed = signupSchema.safeParse({
         email: normalizedEmail,
         password: body.password ?? "",
@@ -76,8 +99,11 @@ export async function POST(request: Request) {
       password = parsed.data.password;
     }
 
-    if (mode === "signup") {
-      // 1. If Supabase Admin key is configured, create an auto-confirmed Supabase user
+    // --- SIGNUP / ADMIN-SIGNUP ---
+    if (mode === "signup" || mode === "admin-signup") {
+      const isAdminSignup = mode === "admin-signup";
+
+      // 1. Try Supabase Admin auto-confirm if service role key is set
       if (isSupabaseConfigured() && process.env.SUPABASE_SERVICE_ROLE_KEY) {
         try {
           const admin = createSupabaseAdminClient();
@@ -96,17 +122,33 @@ export async function POST(request: Request) {
               password,
             });
 
+            let familyId: string | null = null;
+            if (isDatabaseConfigured()) {
+              await ensureDatabaseSchema();
+              await upsertUserProfile({
+                id: created.user.id,
+                email: normalizedEmail,
+                username,
+                role: isAdminSignup ? "admin" : "member",
+              });
+
+              if (isAdminSignup) {
+                const fam = await createFamilyForAdmin({
+                  adminUserId: created.user.id,
+                  familyName,
+                });
+                familyId = fam.id;
+              }
+            }
+
             const userSummary: AuthUserSummary = {
               id: created.user.id,
               email: normalizedEmail,
               username,
               avatarUrl: null,
+              role: isAdminSignup ? "admin" : "member",
+              familyId,
             };
-
-            if (isDatabaseConfigured()) {
-              await ensureDatabaseSchema();
-              await upsertUserProfile(userSummary).catch(() => {});
-            }
 
             return attachSessionCookie(
               NextResponse.json({ user: userSummary }),
@@ -118,8 +160,8 @@ export async function POST(request: Request) {
         }
       }
 
-      // 2. Try standard Supabase signup (if no email confirmation is required)
-      if (isSupabaseConfigured()) {
+      // 2. Try standard Supabase signup (if email confirmation is disabled)
+      if (isSupabaseConfigured() && !isAdminSignup) {
         try {
           const supabase = await createSupabaseServerClient();
           const { data, error } = await supabase.auth.signUp({
@@ -134,6 +176,8 @@ export async function POST(request: Request) {
               email: normalizedEmail,
               username,
               avatarUrl: null,
+              role: "member",
+              familyId: null,
             };
 
             if (isDatabaseConfigured()) {
@@ -151,12 +195,12 @@ export async function POST(request: Request) {
         }
       }
 
-      // 3. Neon + JWT fallback (works immediately for any test email without inbox confirmation)
+      // 3. Neon + JWT local account (supports test emails & instant Admin family creation)
       if (!isDatabaseConfigured()) {
         return NextResponse.json(
           {
             error:
-              "Database is not configured (set NEON_DB or DATABASE_URL) and Supabase could not complete signup.",
+              "Database is not configured (set NEON_DB or DATABASE_URL).",
           },
           { status: 500 }
         );
@@ -176,7 +220,8 @@ export async function POST(request: Request) {
       }
 
       const existingUser = await sql`
-        SELECT id, username, avatar_url FROM users WHERE email = ${normalizedEmail} LIMIT 1
+        SELECT id, username, avatar_url, role, family_id
+        FROM users WHERE email = ${normalizedEmail} LIMIT 1
       `;
       const userId =
         (existingUser[0]?.id as string | undefined) ?? randomUUID();
@@ -190,7 +235,18 @@ export async function POST(request: Request) {
         email: normalizedEmail,
         username: resolvedUsername,
         avatarUrl: (existingUser[0]?.avatar_url as string | null) ?? null,
+        role: isAdminSignup ? "admin" : "member",
       });
+
+      let familyId: string | null =
+        (existingUser[0]?.family_id as string | null) ?? null;
+      if (isAdminSignup) {
+        const fam = await createFamilyForAdmin({
+          adminUserId: userId,
+          familyName,
+        });
+        familyId = fam.id;
+      }
 
       const passwordHash = hashPassword(password);
       await sql`
@@ -204,6 +260,8 @@ export async function POST(request: Request) {
         email: normalizedEmail,
         username: resolvedUsername,
         avatarUrl: (existingUser[0]?.avatar_url as string | null) ?? null,
+        role: isAdminSignup ? "admin" : "member",
+        familyId,
       };
 
       return attachSessionCookie(
@@ -212,13 +270,14 @@ export async function POST(request: Request) {
       );
     }
 
-    // --- LOGIN FLOW ---
-    // 1. Check Neon local_accounts first (handles test emails & instant JWT sessions)
+    // --- LOGIN / ADMIN-LOGIN ---
+    const requireAdmin = mode === "admin-login";
+
     if (isDatabaseConfigured()) {
       await ensureDatabaseSchema();
       const sql = neon(getDatabaseUrl()!);
       const rows = await sql`
-        SELECT la.user_id, la.password_hash, u.username, u.avatar_url
+        SELECT la.user_id, la.password_hash, u.username, u.avatar_url, u.role, u.family_id
         FROM local_accounts la
         JOIN users u ON u.id = la.user_id
         WHERE la.email = ${normalizedEmail}
@@ -227,26 +286,39 @@ export async function POST(request: Request) {
 
       if (rows.length > 0) {
         const record = rows[0];
-        if (verifyPassword(password, String(record.password_hash))) {
-          const userSummary: AuthUserSummary = {
-            id: String(record.user_id),
-            email: normalizedEmail,
-            username: String(record.username),
-            avatarUrl: (record.avatar_url as string | null) ?? null,
-          };
-          return attachSessionCookie(
-            NextResponse.json({ user: userSummary }),
-            userSummary
+        if (!verifyPassword(password, String(record.password_hash))) {
+          return NextResponse.json(
+            { error: "Invalid email or password." },
+            { status: 401 }
           );
         }
-        return NextResponse.json(
-          { error: "Invalid email or password." },
-          { status: 401 }
+
+        const role = record.role === "admin" ? "admin" : "member";
+        if (requireAdmin && role !== "admin") {
+          return NextResponse.json(
+            {
+              error:
+                "This account is a Member account. Use standard Sign In or create a Family Admin account.",
+            },
+            { status: 403 }
+          );
+        }
+
+        const userSummary: AuthUserSummary = {
+          id: String(record.user_id),
+          email: normalizedEmail,
+          username: String(record.username),
+          avatarUrl: (record.avatar_url as string | null) ?? null,
+          role,
+          familyId: (record.family_id as string | null) ?? null,
+        };
+        return attachSessionCookie(
+          NextResponse.json({ user: userSummary }),
+          userSummary
         );
       }
     }
 
-    // 2. Otherwise verify with Supabase Auth
     if (isSupabaseConfigured()) {
       const supabase = await createSupabaseServerClient();
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -262,18 +334,41 @@ export async function POST(request: Request) {
           normalizedEmail.split("@")[0] ||
           "Explorer";
 
+        let role: "admin" | "member" = "member";
+        let familyId: string | null = null;
+
+        if (isDatabaseConfigured()) {
+          await ensureDatabaseSchema();
+          const profile = await upsertUserProfile({
+            id: data.user.id,
+            email: normalizedEmail,
+            username: resolvedUsername,
+            avatarUrl:
+              (data.user.user_metadata?.avatar_url as string | undefined) ??
+              null,
+          });
+          if (profile) {
+            role = profile.role === "admin" ? "admin" : "member";
+            familyId = profile.familyId ?? null;
+          }
+        }
+
+        if (requireAdmin && role !== "admin") {
+          return NextResponse.json(
+            { error: "This account does not have Family Admin privileges." },
+            { status: 403 }
+          );
+        }
+
         const userSummary: AuthUserSummary = {
           id: data.user.id,
           email: normalizedEmail,
           username: resolvedUsername,
           avatarUrl:
             (data.user.user_metadata?.avatar_url as string | undefined) ?? null,
+          role,
+          familyId,
         };
-
-        if (isDatabaseConfigured()) {
-          await ensureDatabaseSchema();
-          await upsertUserProfile(userSummary).catch(() => {});
-        }
 
         return attachSessionCookie(
           NextResponse.json({ user: userSummary }),

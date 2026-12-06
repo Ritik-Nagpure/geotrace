@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { PinVisibility } from "@/db/schema";
 import type { AuthUserSummary, LocationWithMediaDTO } from "@/types/geoorbit";
 
 export type GroupByMode = "country" | "geography";
@@ -26,6 +27,7 @@ export interface GlobeState {
   locations: LocationWithMediaDTO[];
   selectedLocationId: string | null;
   groupByMode: GroupByMode;
+  autoRotate: boolean;
   cameraState: CameraState;
   mediaModal: MediaModalState;
   authState: AuthState;
@@ -43,6 +45,7 @@ const initialState: GlobeState = {
   locations: [],
   selectedLocationId: null,
   groupByMode: "geography",
+  autoRotate: true,
   cameraState: DEFAULT_ORBIT_CAMERA,
   mediaModal: {
     isOpen: false,
@@ -95,8 +98,12 @@ export const globeSlice = createSlice({
     },
     backToOrbit(state) {
       state.selectedLocationId = null;
+      // Zoom out directly over the current country/coordinates instead of snapping to a fixed ocean
       state.cameraState = {
-        ...DEFAULT_ORBIT_CAMERA,
+        lat: state.cameraState.lat,
+        lng: state.cameraState.lng,
+        altitude: DEFAULT_ORBIT_CAMERA.altitude,
+        isZoomed: false,
         isTransitioning: true,
       };
       state.mediaModal = {
@@ -107,6 +114,9 @@ export const globeSlice = createSlice({
     },
     setGroupByMode(state, action: PayloadAction<GroupByMode>) {
       state.groupByMode = action.payload;
+    },
+    setAutoRotate(state, action: PayloadAction<boolean>) {
+      state.autoRotate = action.payload;
     },
     setCameraState(state, action: PayloadAction<Partial<CameraState>>) {
       state.cameraState = {
@@ -133,6 +143,58 @@ export const globeSlice = createSlice({
         ? "authenticated"
         : "unauthenticated";
     },
+    removeMediaFromLocation(
+      state,
+      action: PayloadAction<{ locationId: string; mediaId: string }>
+    ) {
+      const { locationId, mediaId } = action.payload;
+      const loc = state.locations.find((l) => l.id === locationId);
+      if (!loc) return;
+
+      loc.media = loc.media.filter((m) => m.id !== mediaId);
+      const photos = loc.media.filter((m) => m.type === "photo");
+      const videos = loc.media.filter((m) => m.type === "video");
+      loc.mediaCount = loc.media.length;
+      loc.photoCount = photos.length;
+      loc.videoCount = videos.length;
+      loc.previewUrl =
+        photos[0]?.thumbnailUrl ||
+        photos[0]?.url ||
+        videos[0]?.thumbnailUrl ||
+        null;
+
+      const activeLen =
+        state.mediaModal.activeTab === "photo" ? photos.length : videos.length;
+      state.mediaModal.activeIndex =
+        activeLen > 0 ? Math.min(state.mediaModal.activeIndex, activeLen - 1) : 0;
+    },
+    removeLocation(state, action: PayloadAction<string>) {
+      const locationId = action.payload;
+      state.locations = state.locations.filter((l) => l.id !== locationId);
+      if (state.selectedLocationId === locationId) {
+        state.selectedLocationId = null;
+        state.cameraState = {
+          ...DEFAULT_ORBIT_CAMERA,
+          isTransitioning: true,
+        };
+        state.mediaModal = {
+          isOpen: false,
+          activeTab: "photo",
+          activeIndex: 0,
+        };
+      }
+    },
+    updateLocationVisibilityState(
+      state,
+      action: PayloadAction<{ locationId: string; visibility: PinVisibility }>
+    ) {
+      const loc = state.locations.find(
+        (l) => l.id === action.payload.locationId
+      );
+      if (loc) {
+        loc.visibility = action.payload.visibility;
+      }
+    },
   },
 });
 
@@ -141,12 +203,16 @@ export const {
   selectLocation,
   backToOrbit,
   setGroupByMode,
+  setAutoRotate,
   setCameraState,
   finishCameraTransition,
   setMediaTab,
   setMediaIndex,
   closeMediaModal,
   setAuthUser,
+  removeMediaFromLocation,
+  removeLocation,
+  updateLocationVisibilityState,
 } = globeSlice.actions;
 
 export default globeSlice.reducer;

@@ -9,9 +9,11 @@ import type { LocationWithMediaDTO } from "../src/types/geoorbit";
 const MOCK_LOCATIONS: LocationWithMediaDTO[] = [
   {
     id: "loc-1",
+    userId: "user-1",
     name: "Mount Fitz Roy",
     country: "Argentina",
     geographyType: "mountain",
+    visibility: "family",
     latitude: -49.27,
     longitude: -73.04,
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -23,9 +25,11 @@ const MOCK_LOCATIONS: LocationWithMediaDTO[] = [
   },
   {
     id: "loc-2",
+    userId: "user-1",
     name: "Swiss Alps",
     country: "Switzerland",
     geographyType: "mountain",
+    visibility: "private",
     latitude: 45.97,
     longitude: 7.65,
     createdAt: "2026-01-02T00:00:00.000Z",
@@ -37,9 +41,11 @@ const MOCK_LOCATIONS: LocationWithMediaDTO[] = [
   },
   {
     id: "loc-3",
+    userId: "user-2",
     name: "Reynisfjara Beach",
     country: "Iceland",
     geographyType: "beach",
+    visibility: "family",
     latitude: 63.4,
     longitude: -19.04,
     createdAt: "2026-01-03T00:00:00.000Z",

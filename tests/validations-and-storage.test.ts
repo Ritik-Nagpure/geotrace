@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  addFamilyMemberSchema,
+  adminSignupSchema,
   createMediaPinSchema,
   locationInputSchema,
   loginSchema,
@@ -77,6 +79,23 @@ describe("validation schemas & storage helpers", () => {
         fileName: "clip.mp4",
         mimeType: "video/mp4",
         fileSize: 1024,
+      }).success,
+      true
+    );
+    assert.equal(
+      adminSignupSchema.safeParse({
+        email: "admin@wandervault.space",
+        password: "secret123",
+        username: "Admin",
+        familyName: "Nagpure Family",
+      }).success,
+      true
+    );
+    assert.equal(
+      addFamilyMemberSchema.safeParse({
+        username: "Sibling",
+        email: "sibling@wandervault.space",
+        password: "secret123",
       }).success,
       true
     );

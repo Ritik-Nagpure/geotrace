@@ -11,7 +11,11 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
-  const isProtected = request.nextUrl.pathname.startsWith("/upload");
+  const isProtected =
+    request.nextUrl.pathname.startsWith("/upload") ||
+    request.nextUrl.pathname.startsWith("/family") ||
+    request.nextUrl.pathname.startsWith("/profile") ||
+    request.nextUrl.pathname.startsWith("/settings");
   const hasLocalSession = Boolean(request.cookies.get("wv_session")?.value);
 
   // Allow protected route immediately if signed in via local JWT session cookie

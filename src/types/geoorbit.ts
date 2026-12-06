@@ -1,10 +1,30 @@
-import type { GeographyType, MediaType } from "@/db/schema";
+import type { GeographyType, MediaType, PinVisibility } from "@/db/schema";
+
+export type UserRole = "admin" | "member";
 
 export interface AuthUserSummary {
   id: string;
   email: string;
   username: string;
   avatarUrl: string | null;
+  role?: UserRole;
+  familyId?: string | null;
+}
+
+export interface FamilyMemberDTO {
+  id: string;
+  email: string;
+  username: string;
+  avatarUrl: string | null;
+  role: UserRole;
+  createdAt: string;
+}
+
+export interface FamilyInfoDTO {
+  id: string;
+  name: string;
+  adminUserId: string;
+  members: FamilyMemberDTO[];
 }
 
 export interface MediaItemDTO {
@@ -21,9 +41,11 @@ export interface MediaItemDTO {
 
 export interface LocationWithMediaDTO {
   id: string;
+  userId: string | null;
   name: string;
   country: string;
   geographyType: GeographyType;
+  visibility: PinVisibility;
   latitude: number;
   longitude: number;
   createdAt: string;

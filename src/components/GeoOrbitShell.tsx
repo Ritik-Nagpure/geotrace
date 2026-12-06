@@ -4,7 +4,7 @@ import { Suspense, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Compass, Globe2, Lock, LogOut, MapPin, Plus } from "lucide-react";
+import { Compass, Globe2, Lock, LogOut, MapPin, Settings, User, Users } from "lucide-react";
 import { StarfieldBackdrop } from "@/components/ui/StarfieldBackdrop";
 import { GlassPanel } from "@/components/ui/GlassPanel";
 import { EarthCanvas } from "@/components/globe/EarthCanvas";
@@ -90,16 +90,28 @@ export function GeoOrbitShell({
           </div>
 
           {authState.user ? (
-            <div className="flex items-center gap-2 rounded-full border border-cyan-300/25 bg-slate-950/75 px-3 py-1.5 backdrop-blur-md">
-              <span className="max-w-[100px] truncate text-xs font-medium text-cyan-100">
-                {authState.user.username}
-              </span>
+            <div className="flex items-center gap-1.5 rounded-full border border-cyan-300/25 bg-slate-950/75 px-3 py-1.5 backdrop-blur-md">
               <Link
-                href="/upload"
-                className="inline-flex items-center gap-1 rounded-full bg-cyan-400/20 px-2 py-0.5 text-[11px] font-semibold text-cyan-200"
+                href="/profile"
+                title="View Profile"
+                className="inline-flex max-w-[100px] items-center gap-1 truncate text-xs font-medium text-cyan-100 hover:text-white"
               >
-                <Plus className="h-3 w-3" />
-                Pin
+                <User className="h-3 w-3 shrink-0 text-cyan-300" />
+                <span className="truncate">{authState.user.username}</span>
+              </Link>
+              <Link
+                href="/family"
+                title="Family Members"
+                className="rounded-full bg-white/10 p-1 text-cyan-200 hover:bg-white/20"
+              >
+                <Users className="h-3.5 w-3.5" />
+              </Link>
+              <Link
+                href="/settings"
+                title="Settings"
+                className="rounded-full bg-white/10 p-1 text-slate-200 hover:bg-white/20"
+              >
+                <Settings className="h-3.5 w-3.5" />
               </Link>
               <button
                 type="button"
@@ -231,15 +243,29 @@ export function GeoOrbitShell({
           {authState.user ? (
             <div className="pointer-events-auto mb-3 hidden items-center justify-end lg:flex">
               <div className="flex items-center gap-2 rounded-full border border-cyan-300/25 bg-slate-950/75 px-3.5 py-1.5 backdrop-blur-md">
-                <span className="text-xs font-medium text-cyan-100">
-                  {authState.user.username}
-                </span>
                 <Link
-                  href="/upload"
-                  className="inline-flex items-center gap-1 rounded-full bg-cyan-400/20 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-400/30"
+                  href="/profile"
+                  title="Open Profile"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-100 transition hover:text-white"
                 >
-                  <Plus className="h-3 w-3" />
-                  Pin
+                  <User className="h-3.5 w-3.5 text-cyan-300" />
+                  <span>{authState.user.username}</span>
+                </Link>
+                <Link
+                  href="/family"
+                  title="Family Section"
+                  className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-white/20"
+                >
+                  <Users className="h-3 w-3 text-cyan-300" />
+                  Family
+                </Link>
+                <Link
+                  href="/settings"
+                  title="Account & Orbit Settings"
+                  className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-white/20"
+                >
+                  <Settings className="h-3 w-3 text-cyan-300" />
+                  Settings
                 </Link>
                 <button
                   type="button"
